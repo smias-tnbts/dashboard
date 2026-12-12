@@ -1,0 +1,26 @@
+# Catatan untuk Claude — SMIAS PLU TNBTS Dashboard
+
+Pemilik: Alif (FPO SMIAS TNBTS). Bahasa antarmuka & komunikasi: **Bahasa Indonesia**.
+
+## Arsitektur
+- Situs statis di GitHub Pages: `index.html` (markup), `style.css`, `app.js` (semua logika, satu blok `{ }`), `config.js` (`apiUrl` Apps Script), `sw.js` (PWA offline, network-first), `manifest.webmanifest`, `vendor/xlsx.mini.min.js` (SheetJS 0.18.5, lokal agar bisa offline).
+- Backend: `apps-script/Code.gs` (Apps Script Web App, Execute as Me, akses Anyone). Semua permintaan `POST` body JSON `{pin, action, ...}` tanpa header kustom (hindari preflight CORS). Aksi: `config`, `since`, `save`. PIN dicek terhadap sheet `Pengaturan` → `pin_tim`.
+- Perubahan `Code.gs` TIDAK otomatis aktif: pengguna harus menempel ke editor Apps Script lalu Deploy → Manage deployments → Edit → New version. Hindari mengubah Code.gs kecuali perlu; beri tahu pengguna bila perlu redeploy.
+
+## Data (Google Sheet, BUKAN di repo — repo publik)
+- `Kegiatan`: kode, nama, output, pic, mekanisme, target, lokasi, Jan..Des (pagu per bulan). Satu pelaksanaan dibuat untuk tiap bulan berpagu > 0; ID pelaksanaan = `kode_MM` (mis. `2.1.1.2.1_01`), tambahan = `kode_x<acak>`.
+- `RAB`: kode, akun, sub_kegiatan, uraian, rincian, harga_satuan, jumlah (baris tanpa uraian + sub_kegiatan = judul sub).
+- `Checklist`: tahap (1–4), kode, nama, keterangan, opsional, syarat_selesai, aktif. Kode `kak, rab, um, spj, lap` dipakai rumus tenggat; jangan ganti kode yang sudah berisi data.
+- `Pengaturan`: kunci/nilai (judul, subjudul, tahun, nama_tahap_1..4, tenggat_*, output:<x.y>, pic, catatan_kaki, pin_tim).
+- `Libur`: tanggal (dilewati hitungan hari kerja).
+- `Data` (penyimpanan sinkron, jangan diedit) & `Laporan` (ringkasan terbaca).
+- Jangan pernah commit data AWP/RAB/PIN ke repo.
+
+## Sinkron
+Isian disimpan di localStorage (`smias-tnbts-awp2027-v1`), dikirim batch tiap ~1,5 dtk, ditarik tiap 45 dtk. Penggabungan per item berdasarkan timestamp `t` (fungsi `merge` di app.js dan `merge_` di Code.gs harus konsisten).
+
+## Kebiasaan
+- Setelah mengubah file aplikasi: naikkan `VERSION` di `sw.js`.
+- Uji di Playwright dengan API tiruan sebelum push; cek tampilan desktop (1280px) & HP (390px).
+- Escape semua teks dari Sheet/pengguna dengan `esc()`; tautan hanya `https://`.
+- Commit kecil dengan pesan Bahasa Indonesia; push langsung ke `main` (situs langsung terbit).

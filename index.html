@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMIAS PLU TNBTS · Dashboard</title>
+<meta name="theme-color" content="#1b5a38">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M5 20c0-8 5-14 14-15-1 9-7 14-14 15z"/><path d="M5 20 13 12"/></svg></div>
+    <div><b id="ttl">SMIAS</b><span id="sub"></span></div>
+  </div>
+  <span class="chip" id="mode"><i class="dot"></i><span>Memuat…</span></span>
+  <button class="chip" id="who" data-go="data"><span>Atur nama</span></button>
+  <button class="btn pri sm" data-a="export-xlsx">Ekspor Excel</button>
+</header>
+
+<div class="shell">
+<nav id="nav">
+  <div class="lbl">Ringkasan</div>
+  <a href="#dashboard" data-v="dashboard"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard<span class="n" id="navAlert" hidden></span></a>
+  <div class="lbl">Kegiatan</div>
+  <a href="#kegiatan" data-v="kegiatan"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg>Kegiatan</a>
+  <a href="#timeline" data-v="timeline"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5h8M7 12h10M5 19h14"/></svg>Timeline</a>
+  <div class="lbl">Administrasi</div>
+  <a href="#keuangan" data-v="keuangan"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/></svg>Keuangan</a>
+  <a href="#dokumen" data-v="dokumen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>Dokumen</a>
+  <a href="#data" data-v="data"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>Data &amp; Sinkron</a>
+  <div class="foot" id="foot"></div>
+</nav>
+
+<main id="view"><div class="card">Memuat dashboard…</div></main>
+</div>
+
+
+<div id="layer"></div>
+<div id="toast" class="toast" hidden></div>
+
+<div id="gate" hidden></div>
+<script src="config.js"></script>
+<script src="vendor/xlsx.mini.min.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
