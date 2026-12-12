@@ -16,6 +16,9 @@ Pemilik: Alif (FPO SMIAS TNBTS). Bahasa antarmuka & komunikasi: **Bahasa Indones
 - `Data` (penyimpanan sinkron, jangan diedit) & `Laporan` (ringkasan terbaca).
 - Jangan pernah commit data AWP/RAB/PIN ke repo.
 
+## Halaman (hash route)
+`#dashboard`, `#tugas` (langkah berikutnya per pelaksanaan, centang langsung, filter PIC, bagikan WA), `#kegiatan`, `#timeline`, `#rekap` (rekap bulanan, cetak/PDF, WA), `#keuangan`, `#dokumen`, `#data`. Tema: `smias-theme` (auto/light/dark) di localStorage, atribut `data-theme` di `<html>`; warna memakai `light-dark()`.
+
 ## Sinkron
 Isian disimpan di localStorage (`smias-tnbts-awp2027-v1`), dikirim batch tiap ~1,5 dtk, ditarik tiap 45 dtk. Penggabungan per item berdasarkan timestamp `t` (fungsi `merge` di app.js dan `merge_` di Code.gs harus konsisten).
 
