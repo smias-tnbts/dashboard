@@ -17,7 +17,7 @@ Pemilik: Alif (FPO SMIAS TNBTS). Bahasa antarmuka & komunikasi: **Bahasa Indones
 - Jangan pernah commit data AWP/RAB/PIN ke repo.
 
 ## Halaman (hash route)
-`#dashboard`, `#tugas` (langkah berikutnya per pelaksanaan, centang langsung, filter PIC, bagikan WA), `#kegiatan`, `#timeline`, `#rekap` (rekap bulanan, cetak/PDF, WA), `#keuangan`, `#dokumen`, `#data`. Tema: `smias-theme` (auto/light/dark) di localStorage, atribut `data-theme` di `<html>`; warna memakai `light-dark()`.
+`#dashboard`, `#tugas` (langkah berikutnya per pelaksanaan, centang langsung, filter PIC, bagikan WA), `#kegiatan`, `#timeline`, `#rekap` (rekap bulanan, cetak/PDF, WA), `#keuangan`, `#dokumen`, `#data`. Dashboard memuat `budgetSection` (donat anggaran; kelompok Output/Pelaksana/Akun/Mekanisme/Komponen, ukuran Pagu/Realisasi) dan `frameworkSection` (Outcome → Output; outcome diambil dari nomor 'Output x.y.z' di label output). Kunci Pengaturan opsional: `komponen:<n>`, `outcome:<x.y>`, `lanskap`, `indikator_inti`. Tema: `smias-theme` (auto/light/dark) di localStorage, atribut `data-theme` di `<html>`; warna memakai `light-dark()`.
 
 ## Sinkron
 Isian disimpan di localStorage (`smias-tnbts-awp2027-v1`), dikirim batch tiap ~1,5 dtk, ditarik tiap 45 dtk. Penggabungan per item berdasarkan timestamp `t` (fungsi `merge` di app.js dan `merge_` di Code.gs harus konsisten).

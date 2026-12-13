@@ -200,6 +200,7 @@ function dashboard(P,al){
    '<div class="card kpi"><div class="l">Kelengkapan dokumen</div><div class="v">'+Math.round(dp*100)+'<small>%</small></div><div class="sm" style="color:'+(od?'var(--r)':'var(--mute)')+'">'+(od?od+' tenggat SOP terlewat':'Tidak ada tenggat terlewat')+'</div></div></div>';
   h+='<div class="card" style="margin-bottom:16px"><div class="ch"><div><h2>Alur tahapan kegiatan</h2><div class="sm mute">Posisi setiap pelaksanaan dalam alur SOP</div></div></div><div class="pipe">'+
    [['adm','Administrasi','var(--mute)'],['pra','Pra-kegiatan','var(--b)'],['lak','Pelaksanaan','var(--o)'],['pasca','Pasca-kegiatan','var(--o)'],['selesai','Selesai','var(--g)']].map(x=>'<div><b style="color:'+x[2]+'">'+T[x[0]]+'</b><span>'+x[1]+'</span></div>').join('')+'</div></div>';
+  h+=budgetSection(P)+frameworkSection(P);
   // alerts + outputs
   const G=[];al.forEach(x=>{let g=G.find(y=>y.p.id===x.p.id);if(!g)G.push(g={p:x.p,n:x.n,items:[],due:x.d.due,est:x.d.est,fill:x.d.est===undefined});g.items.push(x.d.nm)});const top=G.slice(0,7);
   h+='<div class="two"><div class="card"><div class="ch"><div><h2>Perlu tindakan</h2><div class="sm mute">Tenggat SOP dalam 14 hari ke depan atau sudah lewat</div></div><span class="tag">'+G.length+' pelaksanaan</span></div>'+
@@ -359,6 +360,68 @@ function rabModal(kode){
 }
 function confirmBox(msg,ok){const L=document.getElementById('layer');L.innerHTML='<div class="ov" data-a="close"></div><div class="card" role="alertdialog" style="position:fixed;z-index:42;left:50%;top:30%;transform:translateX(-50%);width:min(420px,92vw)"><p style="margin-top:0">'+esc(msg)+'</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" data-a="close">Batal</button><button class="btn pri" id="okb" style="background:var(--r);border-color:var(--r)">Ya, hapus</button></div></div>';document.getElementById('okb').onclick=()=>{L.innerHTML='';ok()}}
 
+/* ---------- grafik anggaran & kerangka hasil ---------- */
+let DG='output',DM='pagu';
+const PAL=['var(--c1)','var(--c2)','var(--c3)','var(--c4)','var(--c5)','var(--c6)','var(--c7)'];
+const GROUPS={output:'Output',pic:'Pelaksana utama',akun:'Akun belanja',mek:'Mekanisme',komponen:'Komponen'};
+const realOf=ps=>ps.reduce((a,p)=>a+(+(p.r.i||{}).real||0),0);
+const outCode=o=>{const m=/Output\s+([\d.]+)/i.exec(outN(o));return m?m[1]:o};
+const outDesc=o=>{const t=outN(o);const i=t.indexOf('·');return i>=0?t.slice(i+1).trim():t};
+function budgetGroups(P,by,metric){
+  const m={};const add=(k,pg,re,kode)=>{const g=m[k]||(m[k]={k,pagu:0,real:0,keg:new Set()});g.pagu+=pg;g.real+=re;if(kode)g.keg.add(kode)};
+  if(by==='akun'){const nm={};ACTS.forEach(a=>a.rab.forEach(r=>{if(!r.akun)return;const c=r.akun.slice(0,6);if(!nm[c]||r.akun.length<nm[c].length)nm[c]=r.akun;add(c,r.tot,0,a.kode)}));Object.values(m).forEach(g=>g.nm=nm[g.k]);}
+  else P.forEach(p=>{const a=p.a;let k,nm;
+    if(by==='output'){k=a.output;nm=outCode(k)+' · '+outDesc(k)}
+    else if(by==='pic'){k=(a.pic||'Belum ada PIC').split(/,|;|\//)[0].trim()||'Belum ada PIC';nm=k}
+    else if(by==='mek'){k=(a.mek||'Belum ditentukan').trim();nm=k}
+    else{k=a.kode.split('.')[0];nm=SET['komponen:'+k]||('Komponen '+k)}
+    add(k,p.pg,+(p.r.i||{}).real||0,a.kode);if(nm)m[k].nm=nm});
+  const arr=Object.values(m).map(g=>Object.assign(g,{v:metric==='real'?g.real:g.pagu,n:g.keg.size}));
+  arr.sort((a,b)=>b.v-a.v||b.pagu-a.pagu);
+  if(arr.length>7){const rest=arr.splice(6);arr.push(rest.reduce((o,g)=>(o.pagu+=g.pagu,o.real+=g.real,o.v+=g.v,o.n+=g.n,o),{k:'lain',nm:'Lainnya ('+rest.length+' kelompok)',pagu:0,real:0,v:0,n:0}))}
+  return arr;
+}
+function donut(arr,total,center,sub){
+  const R=80,C=2*Math.PI*R;let off=0;
+  const seg=arr.map((g,i)=>{const f=total?g.v/total:0;const len=f*C;const mid=(off+len/2)/C*2*Math.PI-Math.PI/2;
+    const lx=100+Math.cos(mid)*R,ly=100+Math.sin(mid)*R;
+    const o='<circle r="'+R+'" cx="100" cy="100" fill="none" stroke="'+PAL[i%PAL.length]+'" stroke-width="34" stroke-dasharray="'+Math.max(0,len-1.2)+' '+C+'" stroke-dashoffset="'+(-off)+'" transform="rotate(-90 100 100)"><title>'+esc(g.nm)+': '+rp(g.v)+'</title></circle>'+
+      (f>=.06?'<text x="'+lx+'" y="'+(ly+4)+'" text-anchor="middle" font-size="11" font-weight="700" class="pl">'+Math.round(f*100)+'%</text>':'');
+    off+=len;return o}).join('');
+  return '<svg class="donut" viewBox="0 0 200 200" role="img" aria-label="Diagram donat anggaran"><circle r="'+R+'" cx="100" cy="100" fill="none" stroke="var(--line)" stroke-width="34"/>'+seg+
+    '<text x="100" y="98" text-anchor="middle" font-size="19" font-weight="800" fill="var(--ink)">'+esc(center)+'</text><text x="100" y="117" text-anchor="middle" font-size="10" fill="var(--mute)">'+esc(sub)+'</text></svg>';
+}
+function budgetSection(P){
+  const metric=(DG==='akun')?'pagu':DM;
+  const arr=budgetGroups(P,DG,metric);const total=arr.reduce((a,g)=>a+g.v,0);const pagu=P.reduce((a,p)=>a+p.pg,0),re=realOf(P);
+  const top=arr[0];const nKeg=ACTS.length;
+  const title=metric==='real'?(re?rpS(re)+' terealisasi, '+(top?Math.round(top.v/total*100)+'% di '+(DG==='output'?'Output '+outCode(top.k):top.nm):''):'Belum ada realisasi yang diinput'):
+    rpS(pagu).replace('Rp ','Rp')+' untuk '+(SET.lanskap||'tapak TNBTS')+(top&&total?', '+Math.round(top.v/total*100)+'% di '+(DG==='output'?'Output '+outCode(top.k):DG==='komponen'?top.nm.split('·')[0].trim():top.nm):'');
+  let h='<section class="card viz"><div class="eyebrow">Anggaran '+YEAR+' · gambaran global</div><div class="ch"><h2 class="big">'+esc(title)+'</h2>'+
+    '<div class="vctl noprint"><select id="dg" aria-label="Kelompokkan menurut">'+Object.keys(GROUPS).map(k=>'<option value="'+k+'"'+(DG===k?' selected':'')+'>'+GROUPS[k]+'</option>').join('')+'</select>'+
+    '<div class="seg sm2" role="group" aria-label="Ukuran">'+[['pagu','Pagu'],['real','Realisasi']].map(x=>'<button data-dm="'+x[0]+'" class="'+(metric===x[0]?'on':'')+'"'+(DG==='akun'&&x[0]==='real'?' disabled title="Realisasi tidak dicatat per akun"':'')+'>'+x[1]+'</button>').join('')+'</div></div></div>';
+  if(!total){return h+'<p class="mute">'+(metric==='real'?'Isi kolom Realisasi / SPJ pada pelaksanaan untuk melihat grafik ini.':'Belum ada data anggaran.')+'</p></section>'}
+  h+='<div class="vgrid"><div class="dwrap">'+donut(arr,total,rpS(total).replace('Rp ','Rp'),DG==='akun'?nKeg+' kegiatan':(DG==='output'||DG==='komponen'?arr.reduce((a,g)=>a+g.n,0):nKeg)+' kegiatan')+'</div><div><ul class="leg">'+
+    arr.map((g,i)=>'<li><i style="background:'+PAL[i%PAL.length]+'"></i><div><b>'+esc(g.nm||g.k)+'</b><span class="sm mute">'+g.n+' kegiatan'+(metric==='pagu'&&DG!=='akun'?' · realisasi '+rpS(g.real)+' ('+pct(g.real,g.pagu).toLocaleString('id-ID')+'%)':'')+'</span></div><b class="amt">'+rpS(g.v).replace('Rp ','Rp')+'</b></li>').join('')+'</ul>';
+  const share=arr.slice(0,3).map(g=>(DG==='output'?'Output '+outCode(g.k):g.nm)+' '+Math.round(g.v/total*100)+'%').join(' · ');
+  h+='<div class="note"><b>'+GROUPS[DG]+':</b> '+esc(share)+'. Total pagu '+rp(pagu)+'; realisasi '+rp(re)+' ('+pct(re,pagu).toLocaleString('id-ID')+'%).</div></div></div>';
+  return h+'<div class="src"><span class="ft">Fakta</span> pagu dari sheet Kegiatan/RAB (AWP/B '+YEAR+'); realisasi dari isian tim.</div></section>';
+}
+function frameworkSection(P){
+  const outs=[...new Set(ACTS.map(a=>a.output))].sort((a,b)=>outCode(a).localeCompare(outCode(b),undefined,{numeric:true}));
+  if(!outs.length)return '';
+  const oc={};outs.forEach(o=>{const c=outCode(o).split('.').slice(0,2).join('.');(oc[c]=oc[c]||[]).push(o)});
+  const keys=Object.keys(oc).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  let h='<section class="card viz fw"><div class="eyebrow">Kerangka hasil '+YEAR+'</div><h2 class="big">Kegiatan tapak '+YEAR+' mendorong '+keys.length+' outcome proyek</h2><div class="fwgrid" style="--n:'+Math.min(keys.length,4)+'">';
+  keys.forEach((c,ci)=>{const ps=P.filter(p=>oc[c].includes(p.a.output));const pg=ps.reduce((a,p)=>a+p.pg,0),re=realOf(ps);const sel=ps.filter(p=>status(p)==='selesai').length;
+    h+='<div class="fwcol"><div class="oc" style="background:'+PAL[ci%PAL.length]+'"><b>Outcome '+esc(c)+'</b><span>'+esc(SET['outcome:'+c]||'')+'</span><div class="ocm">'+rpS(pg)+' · '+sel+'/'+ps.length+' pelaksanaan selesai</div></div><div class="arrow" aria-hidden="true">↑</div>';
+    oc[c].forEach(o=>{const po=ps.filter(p=>p.a.output===o);const pgo=po.reduce((a,p)=>a+p.pg,0),reo=realOf(po);const so=po.filter(p=>status(p)==='selesai').length;const nk=new Set(po.map(p=>p.kode)).size;
+      h+='<div class="oput"><b>Output '+esc(outCode(o))+'</b><span>'+esc(outDesc(o))+'</span><div class="om"><span>'+nk+' kegiatan · '+rpS(pgo)+'</span><span>'+so+'/'+po.length+' selesai</span></div><div class="bar"><i style="width:'+pct(so,po.length)+'%;background:'+PAL[ci%PAL.length]+'"></i></div><div class="sm mute">Realisasi '+rpS(reo)+' ('+pct(reo,pgo).toLocaleString('id-ID')+'%)</div></div>'});
+    h+='</div>'});
+  h+='</div>'+(SET.indikator_inti?'<p class="sm mute" style="margin:14px 0 0">'+esc(SET.indikator_inti)+'</p>':'')+'<div class="src"><span class="ft">Fakta</span> outcome & output: sheet Pengaturan (outcome:*, output:*); kode: AWP/B '+YEAR+'.</div></section>';
+  return h;
+}
+
 /* ---------- tema ---------- */
 const LSTH='smias-theme',LSROLE='smias-role';
 let THEME='auto',ROLE='',RM=null;
@@ -478,10 +541,11 @@ async function offlineCopy(){if(installEv){installEv.prompt();installEv=null;rer
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('button[data-do],[data-open],[data-a],[data-rab],[data-add],[data-na],[data-go],[data-all],[data-nav],[data-th],#theme');if(!t)return;
+  const t=e.target.closest('button[data-dm],button[data-do],[data-open],[data-a],[data-rab],[data-add],[data-na],[data-go],[data-all],[data-nav],[data-th],#theme');if(!t)return;
   if(t.dataset.do&&t.tagName==='BUTTON'){const [id,k]=t.dataset.do.split('|');const it=ALLDOCS.find(d=>d.k===k);setDoc(id,k,{v:1,tg:ymd(new Date())});rerender();toast('✓ '+(it?it.nm:k));return}
   if(t.id==='theme'){setTheme({auto:'light',light:'dark',dark:'auto'}[THEME]);return}
   if(t.dataset.th){setTheme(t.dataset.th);return}
+  if(t.dataset.dm){DM=t.dataset.dm;rerender(false,true);return}
   if(t.dataset.nav){openId=t.dataset.nav;const L=document.getElementById('layer');L.innerHTML='';panel();return}
   if(t.dataset.all!==undefined){e.preventDefault();const sg=STAGES[+t.dataset.all];const td=ymd(new Date());let n=0;sg.items.forEach(it=>{if(!it[3]&&dv({r:rec(openId)},it[0])===0){setDoc(openId,it[0],{v:1,tg:td});n++}});rerender();toast(n+' item ditandai selesai.');return}
   if(t.dataset.open){openId=t.dataset.open;panel();return}
@@ -504,6 +568,7 @@ document.addEventListener('change',e=>{
   if(t.id==='imp'&&t.files[0]){importFile(t.files[0]);t.value='';return}
   if(t.id==='role'){ROLE=t.value;try{localStorage.setItem(LSROLE,ROLE)}catch(x){}rerender();return}
   if(t.id==='rm'){RM=+t.value;rerender();return}
+  if(t.id==='dg'){DG=t.value;rerender(false,true);return}
   if(['fo','fs','fm','fp'].includes(t.id)){F[{fo:'o',fs:'s',fm:'m',fp:'pic'}[t.id]]=t.value;rerender()}
 });
 document.addEventListener('input',e=>{if(e.target.id==='fq'){F.q=e.target.value;clearTimeout(F.t);F.t=setTimeout(()=>{rerender();const q=document.getElementById('fq');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}},250)}});
