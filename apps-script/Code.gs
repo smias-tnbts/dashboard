@@ -1,5 +1,5 @@
 /**
- * SMIAS PLU TNBTS — Dashboard Monitoring (backend Google Apps Script) · v2
+ * SMIAS PLU TNBTS — Dashboard Monitoring (backend Google Apps Script) · v2.3
  *
  * Script ini hanya menjadi PENGHUBUNG antara dashboard (GitHub Pages) dan Google Sheet.
  * Tampilan dashboard ada di repositori GitHub; data & pengaturan ada di Sheet.
@@ -10,6 +10,8 @@
  *   Checklist   : item checklist dokumen per tahap (1–4)
  *   Pengaturan  : judul, tahun, PIN tim, aturan tenggat, nama output, daftar PIC
  *   Libur       : tanggal libur nasional / cuti bersama (dilewati saat menghitung hari kerja)
+ *   Indikator   : indikator Prodoc lanskap (capaian 2027 diperbarui dari dashboard)
+ *   Isu         : isu & tindak lanjut (status diperbarui dari dashboard)
  *   Data        : penyimpanan sinkron (JANGAN diedit manual)
  *   Laporan     : tampilan terbaca, diperbarui otomatis
  *
@@ -39,11 +41,21 @@ function setup() {
     Logger.log('PIN tim awal: ' + pin + ' (ubah di sheet Pengaturan > pin_tim)');
   }
   sheet_('Libur', ['tanggal', 'keterangan']);
+  sheet_('Indikator', IND_HEAD);
+  sheet_('Isu', ISU_HEAD);
   sheet_('Data', ['id', 'json', 'diperbarui_ms', 'oleh']);
   sheet_('Laporan', ['ID']);
   SpreadsheetApp.flush();
   Logger.log('Siap. Spreadsheet: ' + ss.getUrl());
 }
+
+var IND_HEAD = ['no', 'outcome', 'indikator', 'satuan', 'baseline', 'target', 'capaian_sd_2026', 'capaian_2027', 'kegiatan_pendukung', 'sumber_verifikasi', 'catatan', 'otomatis', 'diperbarui'];
+var ISU_HEAD = ['no', 'kode', 'jenis', 'isu', 'dampak', 'usulan_tindak_lanjut', 'prioritas', 'status', 'ditujukan_ke', 'tindak_lanjut_terakhir', 'diperbarui'];
+/** Kolom yang boleh diubah dari dashboard (nama field di record -> nama kolom sheet). */
+var MIRROR = {
+  ind: { sheet: 'Indikator', head: IND_HEAD, map: { cap: 'capaian_2027', sv: 'sumber_verifikasi', cat: 'catatan' } },
+  isu: { sheet: 'Isu', head: ISU_HEAD, map: { kode: 'kode', jenis: 'jenis', isu: 'isu', dampak: 'dampak', usulan: 'usulan_tindak_lanjut', prio: 'prioritas', status: 'status', ke: 'ditujukan_ke', tl: 'tindak_lanjut_terakhir' } }
+};
 
 var DEFAULT_CHECKLIST = [
   [1, 'kak', 'KAK disusun', 'Format PMU · diajukan ≤ 2 minggu sebelum kegiatan', 'Tidak', 'Tidak', 'Ya'],
@@ -148,7 +160,9 @@ function config_(s) {
     kegiatan: rows_('Kegiatan'),
     rab: rows_('RAB'),
     checklist: rows_('Checklist'),
-    libur: rows_('Libur').map(function (r) { return String(r.tanggal); })
+    libur: rows_('Libur').map(function (r) { return String(r.tanggal); }),
+    indikator: rows_('Indikator'),
+    isu: rows_('Isu')
   };
 }
 
@@ -182,7 +196,7 @@ function saveRecs_(list) {
     for (var i = 0; i < vals.length; i++) idx[String(vals[i][0])] = i;
     var out = [], lap = [], now = Date.now();
     list.slice(0, 300).forEach(function (it) {
-      if (!it || !/^[\d.]+_[A-Za-z0-9]+$/.test(String(it.id))) return;
+      if (!it || !/^([\d.]+_[A-Za-z0-9]+|(ind|isu)_[A-Za-z0-9]+)$/.test(String(it.id))) return;
       var id = String(it.id), cur = null;
       if (idx[id] !== undefined) { try { cur = JSON.parse(vals[idx[id]][1]); } catch (x) {} }
       var m = merge_(cur, it.rec);
@@ -190,6 +204,7 @@ function saveRecs_(list) {
       if (idx[id] !== undefined) vals[idx[id]] = row; else { idx[id] = vals.length; vals.push(row); }
       out.push({ id: id, rec: m, t: now });
       if (it.row && typeof it.row === 'object') lap.push({ id: id, row: it.row });
+      if (/^(ind|isu)_/.test(id)) mirror_(id, m.i || {});
     });
     if (vals.length) d.getRange(2, 1, vals.length, 4).setValues(vals);
     writeLaporan_(lap);
@@ -197,6 +212,27 @@ function saveRecs_(list) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Menulis perubahan indikator/isu kembali ke sheet-nya agar sheet tetap terbaca. */
+function mirror_(id, i) {
+  var kind = id.slice(0, 3), no = id.slice(4), cfg = MIRROR[kind];
+  if (!cfg) return;
+  var sh = sheet_(cfg.sheet, cfg.head);
+  var head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+  var n = sh.getLastRow() - 1;
+  var nos = n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(function (r) { return String(r[0]).trim(); }) : [];
+  var at = nos.indexOf(no), row;
+  if (at < 0) { row = head.map(function () { return ''; }); row[0] = no; at = nos.length; }
+  else row = sh.getRange(at + 2, 1, 1, head.length).getValues()[0];
+  for (var f in cfg.map) {
+    if (i[f] === undefined) continue;
+    var c = head.indexOf(cfg.map[f]);
+    if (c >= 0) row[c] = String(i[f]).slice(0, 2000);
+  }
+  var cu = head.indexOf('diperbarui');
+  if (cu >= 0) row[cu] = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') + (i.by ? ' · ' + String(i.by).slice(0, 60) : '');
+  sh.getRange(at + 2, 1, 1, head.length).setValues([row]);
 }
 
 function merge_(a, b) {

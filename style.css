@@ -211,3 +211,24 @@ h2.big{font-size:clamp(20px,2.4vw,28px);font-weight:800;letter-spacing:-.01em;li
 .om{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:700;flex-wrap:wrap}
 @media(max-width:900px){.vgrid{grid-template-columns:1fr}.fwgrid{grid-template-columns:repeat(min(var(--n),2),minmax(0,1fr))}}
 @media(max-width:560px){.dwrap{max-width:230px}.fwgrid{grid-template-columns:1fr}.leg .amt{font-size:15px}.viz{padding:16px}}
+
+/* ---------- v2.3: KAK, indikator, isu ---------- */
+a.btn{text-decoration:none;color:var(--ink)}
+.isub{color:var(--r);border-color:var(--r)}
+.pisu{margin-top:12px;display:grid;gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.pi{display:flex;gap:8px;align-items:flex-start;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px;font-size:13px}
+.indm{border:1px dashed var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px}
+.im{display:grid;gap:4px}.imt{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;line-height:1.35}.imt b{white-space:nowrap}
+.ih{display:flex;align-items:center;gap:10px;margin:18px 0 10px;font-size:17px;flex-wrap:wrap}.dotc{width:14px;height:14px;border-radius:4px;flex:none}
+.ind{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px}
+.ic{display:grid;gap:10px;align-content:start}.ich{display:flex;gap:8px;align-items:flex-start}.ich b{font-size:15px;line-height:1.35}
+.inum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.inum div{background:var(--bg);border-radius:8px;padding:6px 8px;display:grid}
+.inum span{font-size:11px;color:var(--mute);font-weight:600}.inum b{font-size:17px}
+.bar.big{height:10px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip.sm{padding:3px 9px;font-size:12px;font-family:ui-monospace,Menlo,Consolas,monospace}
+button.chip.sm{cursor:pointer;color:var(--b)}
+.isl{display:grid;gap:12px}
+.is{display:grid;gap:6px}.is.done{opacity:.7}
+.ish{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.it1{margin:2px 0;font-weight:700;font-size:15px;line-height:1.4}.is p{margin:0}
+@media(max-width:560px){.inum{grid-template-columns:repeat(2,minmax(0,1fr))}}
