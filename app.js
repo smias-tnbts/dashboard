@@ -15,7 +15,7 @@ function applyConfig(c){
     if(!String(r.uraian||'').trim()&&String(r.sub_kegiatan||'').trim())rab[k].push({sub:String(r.sub_kegiatan),tot:num(r.jumlah)});
     else rab[k].push({akun:String(r.akun||''),ur:String(r.uraian||''),rinc:String(r.rincian||''),sat:num(r.harga_satuan),tot:num(r.jumlah)})});
   ACTS=(c.kegiatan||[]).map(k=>{const kode=String(k.kode).trim();const bulan=BLN.map(b=>num(k[b]));
-    return{kode,nama:String(k.nama||''),output:String(k.output||kode.split('.').slice(0,2).join('.')).trim(),pic:String(k.pic||''),mek:String(k.mekanisme||''),target:String(k.target||''),lokasi:String(k.lokasi||''),bulan,pagu:bulan.reduce((a,b)=>a+b,0),rab:rab[kode]||[],kak:safeUrl(String(k.kak_url||'').trim()),kakUpd:String(k.kak_diperbarui||'').trim(),kakBy:String(k.kak_oleh||'').trim()}});
+    return{kode,nama:String(k.nama||''),output:String(k.output||kode.split('.').slice(0,2).join('.')).trim(),pic:String(k.pic||''),mek:String(k.mekanisme||''),target:String(k.target||''),lokasi:String(k.lokasi||''),bulan,pagu:bulan.reduce((a,b)=>a+b,0),rab:rab[kode]||[],kak:safeUrl(String(k.kak_url||'').trim()),kakUpd:String(k.kak_diperbarui||'').trim(),kakJudul:String(k.judul_kak||'').trim(),kakBy:String(k.kak_oleh||'').trim()}});
   ACT={};ACTS.forEach(a=>{ACT[a.kode]=a;if(!OUT[a.output])OUT[a.output]='Output '+a.output});
   STAGES=SIDS.map((id,i)=>({id,nm:SET['nama_tahap_'+(i+1)]||id,items:[]}));
   (c.checklist||[]).forEach(r=>{if(r.aktif!==undefined&&String(r.aktif).trim()!==''&&!yes(r.aktif))return;const t=Math.min(4,Math.max(1,num(r.tahap)||1))-1;const k=String(r.kode||'').trim();if(!/^[a-z0-9_]+$/i.test(k))return;
@@ -238,7 +238,7 @@ function filters(){
 }
 function kegiatan(P){
   const fp=filtered(P);const ids=new Set(fp.map(p=>p.id));const al=new Set(alerts(P).filter(a=>a.n<0).map(a=>a.p.id));
-  let h=head('SMIAS Portal › Kegiatan','Daftar kegiatan AWP '+YEAR,ACTS.length+' kegiatan · '+P.length+' pelaksanaan terjadwal. Ketuk satu pelaksanaan untuk mengisi checklist.');
+  let h=head('SMIAS Portal › Kegiatan','Daftar kegiatan AWP '+YEAR,ACTS.length+' kegiatan · '+P.length+' pelaksanaan terjadwal. Ketuk satu pelaksanaan untuk mengisi checklist.','<button class="btn noprint" data-a="bulk-kak">Unggah KAK massal</button>');
   h+=filters();
   const list=ACTS.filter(a=>P.some(p=>p.kode===a.kode&&ids.has(p.id)));
   if(!list.length)h+='<div class="card mute">Tidak ada kegiatan yang cocok dengan filter.</div>';
@@ -385,6 +385,54 @@ async function uploadKak(input){
     try{await loadConfig()}catch(e){}
   }catch(e){toast(e.code==='unknown_action'?'Fitur ini butuh Code.gs v2.4 (minta koordinator memperbarui Apps Script).':'Gagal mengunggah: '+(e.message||'periksa koneksi'))}
   rerender();
+}
+
+/* ---------- unggah KAK massal ---------- */
+const STOP=new Set('smias kak kerangka acuan kerja kegiatan revisi rev final draft dan di ke dari untuk dengan bersama serta para yang atau tingkat pada januari februari maret april mei juni juli agustus september oktober november desember jan feb mar apr jun jul agu agt sep okt nov des docx doc pdf copy salinan'.split(' '));
+const toks=s=>String(s||'').toLowerCase().replace(/\.(docx?|pdf)$/,'').replace(/[^a-z0-9]+/g,' ').split(' ').filter(w=>w.length>1&&!STOP.has(w)&&!/^\d+$/.test(w));
+function matchKak(name){
+  const m=/(\d+\.\d+\.\d+\.\d+\.\d+)/.exec(name);if(m&&ACT[m[1]])return{kode:m[1],score:1,how:'kode'};
+  const nn=/^\s*(\d{1,2})[\s._-]/.exec(name);const byNo=nn?ACTS[+nn[1]-1]:null;
+  const ft=new Set(toks(name));
+  const j=t=>{const at=new Set(toks(t));if(!at.size)return 0;let hit=0;at.forEach(w=>{if(ft.has(w))hit++});return hit/new Set([...at,...ft]).size};const sc=a=>Math.max(j(a.nama),a.kakJudul?j(a.kakJudul):0);
+  const all=ACTS.map(a=>({kode:a.kode,score:sc(a)+(byNo&&a.kode===byNo.kode?.35:0)})).sort((x,y)=>y.score-x.score);
+  const best=all[0]||{kode:'',score:0},second=(all[1]||{score:0}).score;
+  if(best.score<0.2)return{kode:'',score:best.score};
+  return{kode:best.kode,score:best.score,how:best.score-second<0.06?'ragu':'judul'};
+}
+let BULK=[];
+function bulkForm(){
+  const L=document.getElementById('layer');openId=null;BULK=[];
+  L.innerHTML='<div class="ov" data-a="close"></div><aside class="panel" role="dialog" aria-modal="true" aria-label="Unggah KAK massal"><div class="ph"><div><h2>Unggah KAK massal</h2><div class="sm mute">Pilih semua berkas KAK revisi (atau satu folder). Dashboard mencocokkan setiap berkas dengan kegiatannya; periksa lalu unggah.</div></div><button class="x" data-a="close" aria-label="Tutup">×</button></div><div class="pb" id="bulkb">'+
+   '<div class="card" style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn pri" for="bkf">Pilih berkas</label><input type="file" id="bkf" multiple accept=".doc,.docx,.pdf" hidden>'+
+   '<label class="btn" for="bkd">Pilih folder</label><input type="file" id="bkd" webkitdirectory multiple hidden><p class="sm mute" style="margin:4px 0 0;width:100%">Di HP gunakan <b>Pilih berkas</b> lalu tandai semua berkas. Format .doc, .docx, atau .pdf, maksimal 15 MB per berkas. Versi lama tiap KAK otomatis dipindah ke "Arsip KAK".</p></div><div id="bkl"></div></div></aside>';
+}
+function bulkPick(files){
+  BULK=[...files].filter(f=>/\.(docx?|pdf)$/i.test(f.name)&&!/^~\$/.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})).map(f=>{const m=matchKak(f.name);return{f,kode:m.kode,how:m.how||'',st:''}});
+  bulkList();
+}
+function bulkList(){
+  const el=document.getElementById('bkl');if(!el)return;
+  if(!BULK.length){el.innerHTML='<div class="card mute">Tidak ada berkas .doc/.docx/.pdf yang dipilih.</div>';return}
+  const cnt={};BULK.forEach(b=>{if(b.kode)cnt[b.kode]=(cnt[b.kode]||0)+1});
+  const ok=BULK.filter(b=>b.kode&&b.f.size<=15*1024*1024&&b.st!=='ok').length;const unm=BULK.filter(b=>!b.kode).length;const dup=Object.values(cnt).filter(n=>n>1).length;
+  el.innerHTML='<div class="card"><div class="ch"><div><b>'+BULK.length+' berkas</b> · '+(BULK.length-unm)+' cocok'+(unm?' · <span style="color:var(--o)">'+unm+' belum cocok</span>':'')+(dup?' · <span style="color:var(--r)">'+dup+' kegiatan dobel</span>':'')+'</div><button class="btn pri" data-a="bulk-go"'+(ok&&!BULK.busy?'':' disabled')+'>'+(BULK.busy?'Mengunggah…':'Unggah '+ok+' berkas')+'</button></div>'+
+   '<div class="bkt">'+BULK.map((b,i)=>{const big=b.f.size>15*1024*1024;const warn=!b.kode?'Pilih kegiatan':b.how==='ragu'?'Periksa':cnt[b.kode]>1?'Dobel':'';
+     return '<div class="bkr'+(b.st==='ok'?' done':'')+'"><div class="bkn"><b>'+esc(b.f.name)+'</b><span class="sm mute">'+(b.f.size/1024/1024).toFixed(1)+' MB'+(big?' · <span style="color:var(--r)">terlalu besar</span>':'')+'</span></div>'+
+      '<select data-bk="'+i+'" aria-label="Kegiatan untuk '+esc(b.f.name)+'"'+(BULK.busy||b.st==='ok'?' disabled':'')+'><option value="">— lewati —</option>'+ACTS.map(a=>'<option value="'+esc(a.kode)+'"'+(a.kode===b.kode?' selected':'')+'>'+esc(a.kode)+' · '+esc(a.nama.slice(0,60))+'</option>').join('')+'</select>'+
+      '<span class="bks">'+(b.st==='ok'?'<span class="badge s-selesai">✓ Terunggah</span>':b.st==='run'?'<span class="badge s-berjalan">Mengunggah…</span>':b.st?'<span class="badge s-tunda" title="'+esc(b.st)+'">Gagal</span>':warn?'<span class="badge '+(warn==='Periksa'?'s-berjalan':'s-tunda')+'">'+warn+'</span>':'<span class="badge s-persiapan">Siap</span>')+'</span></div>'}).join('')+'</div></div>';
+}
+async function bulkGo(){
+  if(BULK.busy)return;if(!navigator.onLine){toast('Perlu internet untuk mengunggah.');return}
+  BULK.busy=true;bulkList();let n=0,fail=0;
+  for(const b of BULK){if(!b.kode||b.st==='ok'||b.f.size>15*1024*1024)continue;b.st='run';bulkList();
+    try{const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(b.f)});
+      const res=await api('uploadKak',{kode:b.kode,name:b.f.name,mime:b.f.type||'',data,by:ME||'Tanpa nama'});
+      const a=ACT[b.kode];if(a){a.kak=safeUrl(res.url)||a.kak;a.kakUpd=res.upd||'';a.kakBy=res.oleh||ME}b.st='ok';n++}
+    catch(e){b.st=e.code==='unknown_action'?'Butuh Code.gs v2.4':(e.message||'gagal');fail++;if(e.code==='unknown_action'){BULK.forEach(x=>{if(x.st==='')x.st='Butuh Code.gs v2.4'});break}}
+    bulkList()}
+  BULK.busy=false;bulkList();try{await loadConfig()}catch(e){}rerender(false,true);
+  toast(n+' KAK terunggah'+(fail?', '+fail+' gagal (lihat daftar)':'')+'.');
 }
 
 /* ---------- indikator & isu ---------- */
@@ -669,7 +717,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.na){const k=t.dataset.na;setDoc(openId,k,{v:dv({r:rec(openId)},k)===2?0:2});rerender();return}
   const a=t.dataset.a;
   if(a==='close'){document.getElementById('layer').innerHTML='';openId=null;return}
-  if(a==='export-xlsx')exportXlsx();if(a==='print')print();if(a==='isu-new'){isuForm();return}if(a==='wa-tugas')openWa(waTugas(runs()));if(a==='copy-tugas')copyText(waTugas(runs()));if(a==='wa-rekap')openWa(waRekap(runs()));if(a==='sync-now'){if(dirty.size)flush();else pull();toast('Menyinkronkan…')}if(a==='reload-config'){loadConfig().then(()=>{rerender();toast('Pengaturan dimuat ulang.')}).catch(()=>toast('Gagal memuat pengaturan. Periksa internet.'))}if(a==='logout'){try{localStorage.removeItem(LSPIN)}catch(x){}PIN='';gate()}if(a==='export-json')exportJson();if(a==='offline-copy')offlineCopy();
+  if(a==='export-xlsx')exportXlsx();if(a==='print')print();if(a==='isu-new'){isuForm();return}if(a==='bulk-kak'){bulkForm();return}if(a==='bulk-go'){bulkGo();return}if(a==='wa-tugas')openWa(waTugas(runs()));if(a==='copy-tugas')copyText(waTugas(runs()));if(a==='wa-rekap')openWa(waRekap(runs()));if(a==='sync-now'){if(dirty.size)flush();else pull();toast('Menyinkronkan…')}if(a==='reload-config'){loadConfig().then(()=>{rerender();toast('Pengaturan dimuat ulang.')}).catch(()=>toast('Gagal memuat pengaturan. Periksa internet.'))}if(a==='logout'){try{localStorage.removeItem(LSPIN)}catch(x){}PIN='';gate()}if(a==='export-json')exportJson();if(a==='offline-copy')offlineCopy();
   if(a==='reset')confirmBox('Hapus semua data checklist di perangkat ini? Data online dan file yang sudah diekspor tidak terpengaruh.',()=>{TR={};srvT=0;saveLocal();rerender();pull();toast('Data lokal dihapus.')});
 });
 document.addEventListener('change',e=>{
@@ -682,6 +730,8 @@ document.addEventListener('change',e=>{
   if(t.dataset.f){let v=t.value;if(['um','real','l','p','pagu'].includes(t.dataset.f))v=v.replace(/[^\d]/g,'');if(t.dataset.f==='m')v=+v;setInfo(openId,{[t.dataset.f]:v});rerender(false,['cap','cat','l','p'].includes(t.dataset.f));return}
   if(t.id==='me'){ME=t.value.trim().slice(0,60);try{localStorage.setItem(LSME,ME)}catch(x){}paintMode();toast('Nama disimpan.');return}
   if(t.id==='kakf'){uploadKak(t);return}
+  if(t.id==='bkf'||t.id==='bkd'){bulkPick(t.files);t.value='';return}
+  if(t.dataset.bk!==undefined){const b=BULK[+t.dataset.bk];if(b){b.kode=t.value;b.how='';b.st=''}bulkList();return}
   if(t.id==='imp'&&t.files[0]){importFile(t.files[0]);t.value='';return}
   if(t.id==='role'){ROLE=t.value;try{localStorage.setItem(LSROLE,ROLE)}catch(x){}rerender();return}
   if(t.id==='rm'){RM=+t.value;rerender();return}
