@@ -54,7 +54,7 @@ const saveLocal=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.
 function runs(){
   const out=[];
   for(const a of ACTS){const ms=a.bulan.map((v,i)=>v>0?i:-1).filter(i=>i>=0);ms.forEach((m,k)=>out.push({id:a.kode+'_'+pad(m+1),kode:a.kode,m0:m,pagu:a.bulan[m],ke:k+1,dari:ms.length}))}
-  for(const id in TR){const r=TR[id];if(r.i&&r.i.x&&ACT[r.i.kode]&&!out.some(o=>o.id===id))out.push({id,kode:r.i.kode,m0:+r.i.m||0,pagu:+r.i.pagu||0,ke:'+',dari:'',x:1})}
+  for(const id in TR){const r=TR[id];if(r.i&&r.i.x&&!r.i.del&&ACT[r.i.kode]&&!out.some(o=>o.id===id))out.push({id,kode:r.i.kode,m0:+r.i.m||0,pagu:+r.i.pagu||0,ke:'+',dari:'',x:1})}
   return out.map(p=>{const r=TR[p.id]||{i:{},d:{}};const m=(r.i&&r.i.m!=null&&r.i.m!=='')?+r.i.m:p.m0;return Object.assign(p,{r,m,a:ACT[p.kode],pg:(r.i&&r.i.x)?(+r.i.pagu||0):p.pagu})});
 }
 const dv=(p,k)=>((p.r.d||{})[k]||{}).v||0;
@@ -333,7 +333,7 @@ function panel(P){
   h+='<div class="card"><dl class="info"><div><dt>Output</dt><dd>'+esc(outN(a.output))+'</dd></div><div><dt>PIC & tim</dt><dd>'+esc(a.pic||'—')+'</dd></div><div><dt>Lokasi</dt><dd>'+esc(a.lokasi||'—')+'</dd></div><div><dt>Mekanisme</dt><dd>'+esc(a.mek||'—')+'</dd></div><div style="grid-column:1/-1"><dt>Target capaian</dt><dd>'+esc(a.target||'—')+'</dd></div><div><dt>Pagu kegiatan '+YEAR+'</dt><dd>'+rp(a.pagu)+'</dd></div><div style="grid-column:1/-1"><dt>KAK</dt><dd class="kakd">'+(a.kak?'<a class="lnk" href="'+esc(a.kak)+'" target="_blank" rel="noopener">Buka KAK di Drive ↗</a>':'<span class="mute">Belum ada tautan</span>')+(a.kakUpd?'<span class="sm mute">Revisi terakhir '+esc(kakDate(a.kakUpd))+(a.kakBy?' · '+esc(a.kakBy):'')+'</span>':'')+'<label class="btn sm" for="kakf">Unggah KAK revisi</label><input type="file" id="kakf" data-kode="'+esc(a.kode)+'" accept=".doc,.docx,.pdf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></dd></div></dl>'+(isuOpen(a.kode).length?'<div class="pisu"><b class="sm">Isu terbuka untuk kegiatan ini</b>'+isuOpen(a.kode).map(x=>'<button class="pi" data-isuq="'+esc(a.kode)+'"><span class="badge '+PRC[x.prio]+'">'+esc(x.prio||'-')+'</span><span>'+esc(x.isu)+'</span></button>').join('')+'</div>':'')+'</div>';
   h+='<div class="card"><h3 style="margin-bottom:10px">Jadwal & status</h3><div class="fr"><label class="fld">Tanggal mulai<input type="date" data-f="mulai" value="'+esc(i.mulai||'')+'"></label><label class="fld">Tanggal selesai<input type="date" data-f="selesai" value="'+esc(i.selesai||'')+'"></label>'+
    '<label class="fld">Bulan rencana<select data-f="m">'+BLN.map((b,k)=>'<option value="'+k+'"'+(k===p.m?' selected':'')+'>'+b+' '+YEAR+(k===p.m0&&!p.x?' (AWP)':'')+'</option>').join('')+'</select></label>'+
-   '<label class="fld">Status khusus<select data-f="st"><option value="">Otomatis</option><option value="tunda"'+(i.st==='tunda'?' selected':'')+'>Ditunda</option><option value="batal"'+(i.st==='batal'?' selected':'')+'>Dibatalkan</option></select></label>'+(p.x?'<label class="fld">Pagu termin (Rp)<input inputmode="numeric" data-f="pagu" value="'+esc(i.pagu||'')+'"></label>':'')+'</div>'+
+   '<label class="fld">Status khusus<select data-f="st"><option value="">Otomatis</option><option value="tunda"'+(i.st==='tunda'?' selected':'')+'>Ditunda</option><option value="batal"'+(i.st==='batal'?' selected':'')+'>Dibatalkan</option></select></label>'+(p.x?'<label class="fld">Pagu termin (Rp)<input inputmode="numeric" data-f="pagu" value="'+esc(i.pagu||'')+'"></label><div class="fld">&nbsp;<button type="button" class="btn" style="color:var(--r)" data-del="'+esc(p.id)+'">Hapus pelaksanaan tambahan</button></div>':'')+'</div>'+
    '<h3 style="margin:16px 0 8px">Tenggat SOP'+(i.mulai?'':' <span class="sm mute">(perkiraan dari bulan rencana)</span>')+'</h3><div class="dl">'+deadlines(p).map(d=>{const n=diff(d.due,TODAY);const c=d.done?'ok':n<0?'od':n<=5?'soon':'';return '<div class="row"><span>'+d.nm+'</span><b class="'+c+'" style="padding:2px 8px;border-radius:6px">'+(d.done?'✓ ':'')+fd(d.due)+(!d.done?(n<0?' · lewat '+(-n)+' hr':' · '+n+' hr'):'')+'</b></div>'}).join('')+'</div></div>';
   STAGES.forEach((sg,si)=>{const its=sg.items;const done=its.filter(it=>dv(p,it[0])>0).length;
     h+='<details class="stg"'+((opn.length?opn[si]:si===['adm','pra','lak','pasca','selesai'].indexOf(tahap(p,s))||(tahap(p,s)==='selesai'&&si===3))?' open':'')+'><summary><span class="num">'+(si+1)+'</span>'+sg.nm+'<span class="c">'+done+'/'+its.length+'</span>'+(done<its.length?'<button class="btn sm all" data-all="'+si+'">Centang semua</button>':'')+'</summary>'+
@@ -357,6 +357,15 @@ function rabModal(kode){
   let cur='';const rows=a.rab.map(r=>{if(r.sub)return '<tr><td colspan="3"><b>'+esc(r.sub)+'</b></td><td class="r"><b>'+rp(r.tot)+'</b></td></tr>';let h='';if(r.akun!==cur){cur=r.akun;h='<tr><td colspan="4" class="sm mute" style="padding-top:14px">'+esc(r.akun)+'</td></tr>'}return h+'<tr><td>'+esc(r.ur)+'</td><td class="sm mute">'+esc(r.rinc)+'</td><td class="r">'+rp(r.sat)+'</td><td class="r">'+rp(r.tot)+'</td></tr>'}).join('');
   L.innerHTML='<div class="ov" data-a="close"></div><aside class="panel" role="dialog" aria-modal="true" aria-label="RAB"><div class="ph"><div><span class="code">'+esc(a.kode)+'</span><h2>RAB · '+esc(a.nama)+'</h2><div class="sm mute">Total '+rp(a.pagu)+' · sumber AWP/B '+YEAR+'</div></div><button class="x" data-a="close" aria-label="Tutup">×</button></div><div class="pb"><div class="card scroll" style="padding:6px"><table class="stack"><thead><tr><th>Uraian</th><th>Rincian</th><th class="r">Harga satuan</th><th class="r">Jumlah</th></tr></thead><tbody>'+rows+'<tr><td colspan="3"><b>Total</b></td><td class="r"><b>'+rp(a.pagu)+'</b></td></tr></tbody></table></div>'+
    '<div class="card"><h3>Jadwal pagu per bulan</h3><div class="dl" style="margin-top:8px">'+a.bulan.map((v,k)=>v?'<div class="row">'+BLN[k]+' '+YEAR+'<b>'+rp(v)+'</b></div>':'').join('')+'</div></div></div></aside>';
+}
+function addForm(kode){
+  const a=ACT[kode];if(!a)return;const L=document.getElementById('layer');openId=null;const m0=TODAY.getFullYear()===YEAR?TODAY.getMonth():0;
+  L.innerHTML='<div class="ov" data-a="close"></div><form class="card" id="addf" role="dialog" aria-modal="true" aria-label="Tambah pelaksanaan" style="position:fixed;z-index:42;left:50%;top:18%;transform:translateX(-50%);width:min(440px,92vw);display:grid;gap:12px">'+
+   '<h2>Tambah pelaksanaan</h2><p class="sm mute" style="margin:0">'+esc(a.kode)+' · '+esc(a.nama)+'<br>Gunakan hanya untuk pelaksanaan di luar jadwal AWP. Untuk menggeser jadwal, ubah "Bulan rencana" di pelaksanaan yang ada.</p>'+
+   '<div class="fr"><label class="fld">Bulan<select name="m">'+BLN.map((b,i)=>'<option value="'+i+'"'+(i===m0?' selected':'')+'>'+b+' '+YEAR+'</option>').join('')+'</select></label><label class="fld">Pagu termin (Rp)<input name="pagu" inputmode="numeric" placeholder="0"></label></div>'+
+   '<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-a="close">Batal</button><button class="btn pri">Tambah</button></div></form>';
+  document.getElementById('addf').onsubmit=ev=>{ev.preventDefault();const f=new FormData(ev.target);const id=a.kode+'_x'+Math.random().toString(36).slice(2,7);
+    setInfo(id,{x:1,kode:a.kode,m:+f.get('m')||0,pagu:String(f.get('pagu')||'').replace(/[^\d]/g,'')});L.innerHTML='';openId=id;rerender();toast('Pelaksanaan tambahan dibuat.')};
 }
 function confirmBox(msg,ok){const L=document.getElementById('layer');L.innerHTML='<div class="ov" data-a="close"></div><div class="card" role="alertdialog" style="position:fixed;z-index:42;left:50%;top:30%;transform:translateX(-50%);width:min(420px,92vw)"><p style="margin-top:0">'+esc(msg)+'</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" data-a="close">Batal</button><button class="btn pri" id="okb" style="background:var(--r);border-color:var(--r)">Ya, hapus</button></div></div>';document.getElementById('okb').onclick=()=>{L.innerHTML='';ok()}}
 
@@ -643,7 +652,7 @@ async function offlineCopy(){if(installEv){installEv.prompt();installEv=null;rer
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-isuq],[data-kq],button[data-dm],button[data-do],[data-open],[data-a],[data-rab],[data-add],[data-na],[data-go],[data-all],[data-nav],[data-th],#theme');if(!t)return;
+  const t=e.target.closest('[data-del],[data-isuq],[data-kq],button[data-dm],button[data-do],[data-open],[data-a],[data-rab],[data-add],[data-na],[data-go],[data-all],[data-nav],[data-th],#theme');if(!t)return;
   if(t.dataset.do&&t.tagName==='BUTTON'){const [id,k]=t.dataset.do.split('|');const it=ALLDOCS.find(d=>d.k===k);setDoc(id,k,{v:1,tg:ymd(new Date())});rerender();toast('✓ '+(it?it.nm:k));return}
   if(t.id==='theme'){setTheme({auto:'light',light:'dark',dark:'auto'}[THEME]);return}
   if(t.dataset.th){setTheme(t.dataset.th);return}
@@ -655,7 +664,8 @@ document.addEventListener('click',e=>{
   if(t.dataset.open){openId=t.dataset.open;panel();return}
   if(t.dataset.rab){rabModal(t.dataset.rab);return}
   if(t.dataset.go){location.hash=t.dataset.go;return}
-  if(t.dataset.add){const a=ACT[t.dataset.add];const id=a.kode+'_x'+Math.random().toString(36).slice(2,7);setInfo(id,{x:1,kode:a.kode,m:TODAY.getFullYear()===YEAR?TODAY.getMonth():0,pagu:0});openId=id;rerender();toast('Pelaksanaan tambahan dibuat — atur bulan & pagunya.');return}
+  if(t.dataset.add){addForm(t.dataset.add);return}
+  if(t.dataset.del){const id=t.dataset.del;confirmBox('Hapus pelaksanaan tambahan ini? Isian checklist di dalamnya ikut tersembunyi.',()=>{setInfo(id,{del:1});openId=null;rerender();toast('Pelaksanaan tambahan dihapus.')});return}
   if(t.dataset.na){const k=t.dataset.na;setDoc(openId,k,{v:dv({r:rec(openId)},k)===2?0:2});rerender();return}
   const a=t.dataset.a;
   if(a==='close'){document.getElementById('layer').innerHTML='';openId=null;return}
