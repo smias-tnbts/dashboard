@@ -1,5 +1,5 @@
 /**
- * SMIAS PLU TNBTS — Dashboard Monitoring (backend Google Apps Script) · v2.3
+ * SMIAS PLU TNBTS — Dashboard Monitoring (backend Google Apps Script) · v2.4
  *
  * Script ini hanya menjadi PENGHUBUNG antara dashboard (GitHub Pages) dan Google Sheet.
  * Tampilan dashboard ada di repositori GitHub; data & pengaturan ada di Sheet.
@@ -12,6 +12,10 @@
  *   Libur       : tanggal libur nasional / cuti bersama (dilewati saat menghitung hari kerja)
  *   Indikator   : indikator Prodoc lanskap (capaian 2027 diperbarui dari dashboard)
  *   Isu         : isu & tindak lanjut (status diperbarui dari dashboard)
+ *
+ * KAK: tautan di Kegiatan kolom kak_url. Revisi bisa diunggah dari dashboard (aksi uploadKak)
+ * atau ditaruh langsung di folder KAK (Pengaturan > folder_kak) dengan nama diawali kode kegiatan,
+ * mis. "2.1.1.2.1 SMIAS_KAK_Koordinasi_Januari_2027.docx". Versi lama dipindah ke subfolder "Arsip KAK".
  *   Data        : penyimpanan sinkron (JANGAN diedit manual)
  *   Laporan     : tampilan terbaca, diperbarui otomatis
  *
@@ -42,6 +46,9 @@ function setup() {
   }
   sheet_('Libur', ['tanggal', 'keterangan']);
   sheet_('Indikator', IND_HEAD);
+  kakCols_();
+  renameKak_();
+  try { syncKak_(true); } catch (e) { Logger.log('Sinkron folder KAK: ' + e); }
   sheet_('Isu', ISU_HEAD);
   sheet_('Data', ['id', 'json', 'diperbarui_ms', 'oleh']);
   sheet_('Laporan', ['ID']);
@@ -96,7 +103,8 @@ var DEFAULT_SETTINGS = [
   ['output:2.2', 'Output 2.1.2 · Rencana & uji coba pengelolaan IAPS', ''],
   ['output:2.4', 'Output 2.2.1 · Partisipasi masyarakat & swasta', ''],
   ['pic', 'Project Landscape Coordinator; Field Project Officer; Masyarakat Adat Expert; Technical Assistant; GS Specialist', 'Pilihan filter PIC, pisahkan dengan titik koma'],
-  ['catatan_kaki', 'GCP/INS/805/GFF · SMIAS · Komponen 2 — lanskap TNBTS', 'Teks di bawah menu kiri']
+  ['catatan_kaki', 'GCP/INS/805/GFF · SMIAS · Komponen 2 — lanskap TNBTS', 'Teks di bawah menu kiri'],
+  ['folder_kak', '', 'ID atau tautan folder Drive tempat berkas KAK']
 ];
 
 /* ======================= API ======================= */
@@ -114,6 +122,7 @@ function doPost(e) {
     if (req.action === 'config') return json_(config_(cfg));
     if (req.action === 'since') return json_(getSince_(req.since));
     if (req.action === 'save') return json_(saveRecs_(req.list));
+    if (req.action === 'uploadKak') return json_(uploadKak_(req, cfg));
     return json_({ error: 'unknown_action' });
   } catch (err) {
     return json_({ error: 'server', message: String(err && err.message || err) });
@@ -153,6 +162,7 @@ function rows_(name) {
 }
 
 function config_(s) {
+  try { syncKak_(false); } catch (e) {}
   var settings = {};
   for (var k in s) if (k !== 'pin_tim') settings[k] = s[k];
   return {
@@ -233,6 +243,129 @@ function mirror_(id, i) {
   var cu = head.indexOf('diperbarui');
   if (cu >= 0) row[cu] = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') + (i.by ? ' · ' + String(i.by).slice(0, 60) : '');
   sh.getRange(at + 2, 1, 1, head.length).setValues([row]);
+}
+
+/* ======================= KAK ======================= */
+
+var KODE_RE = /^(\d+\.\d+\.\d+\.\d+\.\d+)[\s_-]/;
+var KAK_MIME = /(msword|wordprocessingml|pdf|google-apps\.document)/;
+
+/** Memastikan kolom kak_url, kak_diperbarui, kak_oleh ada di sheet Kegiatan. Mengembalikan indeks kolom (1-based). */
+function kakCols_() {
+  var sh = ss_().getSheetByName('Kegiatan');
+  var last = Math.max(sh.getLastColumn(), 1);
+  var head = sh.getRange(1, 1, 1, last).getValues()[0].map(function (h) { return String(h).trim(); });
+  var out = {};
+  ['kak_url', 'kak_diperbarui', 'kak_oleh'].forEach(function (k) {
+    var i = head.indexOf(k);
+    if (i < 0) { head.push(k); i = head.length - 1; sh.getRange(1, i + 1).setValue(k).setFontWeight('bold'); }
+    out[k] = i + 1;
+  });
+  return { sh: sh, col: out };
+}
+
+function kakFolder_() {
+  var id = String(settings_().folder_kak || '').trim();
+  var m = /[-\w]{25,}/.exec(id);
+  return m ? DriveApp.getFolderById(m[0]) : null;
+}
+
+function arsip_(folder) {
+  var it = folder.getFoldersByName('Arsip KAK');
+  return it.hasNext() ? it.next() : folder.createFolder('Arsip KAK');
+}
+
+function fileId_(url) { var m = /\/d\/([-\w]{25,})/.exec(String(url || '')) || /[?&]id=([-\w]{25,})/.exec(String(url || '')); return m ? m[1] : ''; }
+
+/** Baris Kegiatan: peta kode -> nomor baris (2-based). */
+function kegRows_(sh) {
+  var n = sh.getLastRow() - 1, map = {};
+  if (n < 1) return map;
+  sh.getRange(2, 1, n, 1).getDisplayValues().forEach(function (r, i) { var k = String(r[0]).trim(); if (k) map[k] = i + 2; });
+  return map;
+}
+
+function setKak_(kc, row, file, by) {
+  kc.sh.getRange(row, kc.col.kak_url).setValue(file.getUrl());
+  kc.sh.getRange(row, kc.col.kak_diperbarui).setValue(Utilities.formatDate(file.getLastUpdated(), TZ, 'yyyy-MM-dd HH:mm'));
+  kc.sh.getRange(row, kc.col.kak_oleh).setValue(String(by || '').slice(0, 80));
+}
+
+/** Unggah revisi KAK dari dashboard. */
+function uploadKak_(req, cfg) {
+  var kode = String(req.kode || '').trim();
+  var name = String(req.name || '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 180);
+  var mime = String(req.mime || '');
+  if (!/^\d+(\.\d+){4}$/.test(kode) || !name || !req.data) return { error: 'bad_request' };
+  if (!KAK_MIME.test(mime) && !/\.(docx?|pdf)$/i.test(name)) return { error: 'tipe', message: 'Hanya .doc, .docx atau .pdf' };
+  var folder = kakFolder_();
+  if (!folder) return { error: 'folder', message: 'folder_kak belum diisi di sheet Pengaturan' };
+  var bytes = Utilities.base64Decode(String(req.data));
+  if (bytes.length > 15 * 1024 * 1024) return { error: 'besar', message: 'Maksimal 15 MB' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    var kc = kakCols_(), rows = kegRows_(kc.sh), row = rows[kode];
+    if (!row) return { error: 'kode', message: 'Kode kegiatan tidak ditemukan' };
+    if (name.indexOf(kode) !== 0) name = kode + ' ' + name;
+    var file = folder.createFile(Utilities.newBlob(bytes, mime || 'application/octet-stream', name));
+    file.setDescription('Diunggah dari dashboard oleh ' + String(req.by || '-') + ' · ' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'));
+    var oldId = fileId_(kc.sh.getRange(row, kc.col.kak_url).getValue());
+    if (oldId && oldId !== file.getId()) { try { DriveApp.getFileById(oldId).moveTo(arsip_(folder)); } catch (e) {} }
+    setKak_(kc, row, file, req.by || 'dashboard');
+    CacheService.getScriptCache().remove('kakSync');
+    return { ok: true, url: file.getUrl(), upd: Utilities.formatDate(file.getLastUpdated(), TZ, 'yyyy-MM-dd HH:mm'), oleh: String(req.by || '') };
+  } finally { lock.releaseLock(); }
+}
+
+/**
+ * Memindai folder KAK: berkas yang namanya diawali kode kegiatan dan lebih baru dari tautan sekarang
+ * menjadi tautan KAK baru (versi lama dipindah ke Arsip KAK). Juga memperbarui tanggal revisi
+ * bila berkas yang sama diedit atau diunggah versi barunya. Berjalan paling sering tiap 5 menit.
+ */
+function syncKak_(force) {
+  var cache = CacheService.getScriptCache();
+  if (!force && cache.get('kakSync')) return;
+  cache.put('kakSync', '1', 300);
+  var folder = kakFolder_();
+  var kc = kakCols_(), rows = kegRows_(kc.sh);
+  var n = kc.sh.getLastRow() - 1;
+  if (n < 1) return;
+  var urls = kc.sh.getRange(2, kc.col.kak_url, n, 1).getValues();
+  var upds = kc.sh.getRange(2, kc.col.kak_diperbarui, n, 1).getDisplayValues();
+  var latest = {};
+  if (folder) {
+    var files = folder.getFiles();
+    while (files.hasNext()) {
+      var f = files.next(), m = KODE_RE.exec(f.getName());
+      if (!m || !rows[m[1]] || !KAK_MIME.test(f.getMimeType())) continue;
+      if (!latest[m[1]] || f.getLastUpdated() > latest[m[1]].getLastUpdated()) latest[m[1]] = f;
+    }
+  }
+  Object.keys(rows).forEach(function (kode) {
+    var row = rows[kode], i = row - 2, curId = fileId_(urls[i][0]), cand = latest[kode], cur = null;
+    if (curId) { try { cur = DriveApp.getFileById(curId); } catch (e) { cur = null; } }
+    if (cand && (!cur || (cand.getId() !== curId && cand.getLastUpdated() > cur.getLastUpdated()))) {
+      if (cur && folder) { try { cur.moveTo(arsip_(folder)); } catch (e) {} }
+      setKak_(kc, row, cand, 'folder Drive');
+    } else if (cur) {
+      var u = Utilities.formatDate(cur.getLastUpdated(), TZ, 'yyyy-MM-dd HH:mm');
+      if (u !== String(upds[i][0]).trim()) kc.sh.getRange(row, kc.col.kak_diperbarui).setValue(u);
+    }
+  });
+}
+
+/** Sekali jalan (dari setup): memberi awalan kode pada nama berkas KAK yang sudah ditautkan. */
+function renameKak_() {
+  var kc = kakCols_(), rows = kegRows_(kc.sh);
+  Object.keys(rows).forEach(function (kode) {
+    var id = fileId_(kc.sh.getRange(rows[kode], kc.col.kak_url).getValue());
+    if (!id) return;
+    try {
+      var f = DriveApp.getFileById(id);
+      if (f.getName().indexOf(kode) !== 0) f.setName(kode + ' ' + f.getName());
+    } catch (e) { Logger.log('Tidak bisa mengganti nama ' + kode + ': ' + e); }
+  });
 }
 
 function merge_(a, b) {

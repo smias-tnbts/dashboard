@@ -232,3 +232,8 @@ button.chip.sm{cursor:pointer;color:var(--b)}
 .ish{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .it1{margin:2px 0;font-weight:700;font-size:15px;line-height:1.4}.is p{margin:0}
 @media(max-width:560px){.inum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* ---------- v2.4: unggah KAK ---------- */
+.kakd{display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap}
+.kakd label.btn{cursor:pointer}
+a.btn small.kr{font-size:10px;font-weight:600;color:var(--mute);margin-left:2px}
