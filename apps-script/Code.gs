@@ -1,5 +1,5 @@
 /**
- * SMIAS PLU TNBTS — Dashboard Monitoring (backend Google Apps Script) · v2.4
+ * SMIAS PLU TNBTS — Dashboard Monitoring (backend Google Apps Script) · v2.5
  *
  * Script ini hanya menjadi PENGHUBUNG antara dashboard (GitHub Pages) dan Google Sheet.
  * Tampilan dashboard ada di repositori GitHub; data & pengaturan ada di Sheet.
@@ -16,6 +16,10 @@
  * KAK: tautan di Kegiatan kolom kak_url. Revisi bisa diunggah dari dashboard (aksi uploadKak)
  * atau ditaruh langsung di folder KAK (Pengaturan > folder_kak) dengan nama diawali kode kegiatan,
  * mis. "2.1.1.2.1 SMIAS_KAK_Koordinasi_Januari_2027.docx". Versi lama dipindah ke subfolder "Arsip KAK".
+ * v2.5: unggah dokumen checklist (aksi uploadDoc → folder Pengaturan > folder_dok),
+ *       draf laporan kegiatan (aksi laporan → Google Doc), sheet Lokasi untuk peta,
+ *       fungsi harian() = email pengingat tenggat + sinkron Google Calendar.
+ *       Jalankan pasangPemicu() SEKALI dari editor untuk mengaktifkan harian() tiap pagi.
  *   Data        : penyimpanan sinkron (JANGAN diedit manual)
  *   Laporan     : tampilan terbaca, diperbarui otomatis
  *
@@ -50,6 +54,9 @@ function setup() {
   renameKak_();
   try { syncKak_(true); } catch (e) { Logger.log('Sinkron folder KAK: ' + e); }
   sheet_('Isu', ISU_HEAD);
+  var lk = sheet_('Lokasi', LOK_HEAD);
+  if (lk.getLastRow() < 2) lk.getRange(2, 1, DEFAULT_LOKASI.length, LOK_HEAD.length).setValues(DEFAULT_LOKASI);
+  DEFAULT_SETTINGS_V25.forEach(function (r) { if (settings_()[r[0]] === undefined) setSetting_(r[0], r[1], r[2]); });
   sheet_('Data', ['id', 'json', 'diperbarui_ms', 'oleh']);
   sheet_('Laporan', ['ID']);
   SpreadsheetApp.flush();
@@ -123,6 +130,8 @@ function doPost(e) {
     if (req.action === 'since') return json_(getSince_(req.since));
     if (req.action === 'save') return json_(saveRecs_(req.list));
     if (req.action === 'uploadKak') return json_(uploadKak_(req, cfg));
+    if (req.action === 'uploadDoc') return json_(uploadDoc_(req, cfg));
+    if (req.action === 'laporan') return json_(laporan_(req, cfg));
     return json_({ error: 'unknown_action' });
   } catch (err) {
     return json_({ error: 'server', message: String(err && err.message || err) });
@@ -164,7 +173,7 @@ function rows_(name) {
 function config_(s) {
   try { syncKak_(false); } catch (e) {}
   var settings = {};
-  for (var k in s) if (k !== 'pin_tim') settings[k] = s[k];
+  for (var k in s) if (k !== 'pin_tim' && k.indexOf('email') !== 0) settings[k] = s[k];
   return {
     settings: settings,
     kegiatan: rows_('Kegiatan'),
@@ -172,7 +181,8 @@ function config_(s) {
     checklist: rows_('Checklist'),
     libur: rows_('Libur').map(function (r) { return String(r.tanggal); }),
     indikator: rows_('Indikator'),
-    isu: rows_('Isu')
+    isu: rows_('Isu'),
+    lokasi: rows_('Lokasi')
   };
 }
 
@@ -398,6 +408,304 @@ function writeLaporan_(rows) {
     if (at < 0) { at = ids.length; ids.push(r.id); }
     l.getRange(at + 2, 1, 1, line.length).setValues([line]);
   });
+}
+
+/* ======================= v2.5: PENGATURAN TAMBAHAN ======================= */
+
+var DEFAULT_SETTINGS_V25 = [
+  ['url_dashboard', 'https://smias-tnbts.github.io/dashboard/', 'Alamat dashboard (dipakai di email pengingat)'],
+  ['folder_dok', '', 'ID folder Drive dokumen kegiatan (kosong = dibuat otomatis di samping folder KAK)'],
+  ['template_laporan', '', 'Opsional: ID Google Doc templat laporan, pakai {{kode}}, {{nama}}, {{tanggal}}, {{lokasi}}, {{peserta}}, {{capaian}}, {{kendala}}, {{realisasi}}'],
+  ['pengingat_aktif', 'Ya', 'Ya/Tidak: email pengingat tenggat SOP tiap pagi hari kerja'],
+  ['pengingat_hari', '3', 'Tenggat yang diingatkan: sudah lewat atau jatuh dalam N hari ke depan'],
+  ['email_rekap', '', 'Email penerima rekap lengkap (pisahkan dengan koma)'],
+  ['email:Project Landscape Coordinator', '', 'Email PIC (kunci = email:<nama peran seperti di kolom PIC>)'],
+  ['email:Field Project Officer', '', ''],
+  ['email:Masyarakat Adat Expert', '', ''],
+  ['email:Technical Assistant', '', ''],
+  ['email:GS', '', ''],
+  ['kalender_aktif', 'Ya', 'Ya/Tidak: sinkron jadwal & tenggat ke Google Calendar tiap pagi'],
+  ['kalender_id', '', 'Diisi otomatis saat kalender "SMIAS TNBTS" dibuat; bagikan kalender itu ke tim dari Google Calendar']
+];
+
+function setSetting_(key, val, note) {
+  var sh = sheet_('Pengaturan', ['kunci', 'nilai', 'keterangan']);
+  var n = sh.getLastRow() - 1;
+  var ks = n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(function (r) { return String(r[0]).trim(); }) : [];
+  var i = ks.indexOf(key);
+  if (i < 0) sh.appendRow([key, val, note || '']); else sh.getRange(i + 2, 2).setValue(val);
+}
+
+/* ======================= v2.5: LOKASI (PETA) ======================= */
+
+var LOK_HEAD = ['nama', 'alias', 'lat', 'lng', 'jenis', 'keterangan'];
+/* Koordinat perkiraan; koreksi langsung di sheet Lokasi bila perlu. alias dipisah koma, dicocokkan dengan teks kolom lokasi kegiatan. */
+var DEFAULT_LOKASI = [
+  ['Ranu Pani', 'ranupani, ranu pani, ranunpani', -8.0164, 112.9449, 'desa', 'perkiraan'],
+  ['Ngadas', 'ngadas', -8.0160, 112.8790, 'desa', 'perkiraan'],
+  ['Ngadisari', 'ngadisari', -7.9310, 112.9850, 'desa', 'perkiraan'],
+  ['Cemoro Lawang (Seksi I)', 'cemoro lawang, cemorolawang', -7.9290, 112.9670, 'kantor', 'perkiraan'],
+  ['Wonokitri', 'wonokitri', -7.8990, 112.8980, 'desa', 'perkiraan'],
+  ['Kaldera Bromo', 'kaldera, lautan pasir', -7.9470, 112.9420, 'tapak', 'perkiraan'],
+  ['Oro-oro Ombo', 'oro oro ombo, oro-oro ombo, oro ombo', -8.0500, 112.9320, 'tapak', 'perkiraan'],
+  ['Ranu Darungan', 'darungan', -8.1700, 112.9450, 'tapak', 'perkiraan'],
+  ['Pronojiwo', 'pronojiwo', -8.2050, 112.9350, 'desa', 'perkiraan'],
+  ['Kantor Balai Besar TNBTS', 'balai besar tnbts, kantor balai', -7.9356, 112.6512, 'kantor', 'perkiraan'],
+  ['Malang', 'malang', -7.9797, 112.6304, 'kabupaten', 'pusat kota, perkiraan'],
+  ['Lumajang', 'lumajang', -8.1335, 113.2240, 'kabupaten', 'pusat kota, perkiraan'],
+  ['Probolinggo', 'probolinggo', -7.7543, 113.2159, 'kabupaten', 'pusat kota, perkiraan'],
+  ['Pasuruan', 'pasuruan', -7.6453, 112.9075, 'kabupaten', 'pusat kota, perkiraan']
+];
+
+/* ======================= v2.5: DOKUMEN CHECKLIST ======================= */
+
+var BAD_EXT = /\.(exe|bat|cmd|com|msi|scr|js|vbs|ps1|sh|jar|apk|html?)$/i;
+
+function folderById_(v) { var m = /[-\w]{25,}/.exec(String(v || '')); if (!m) return null; try { return DriveApp.getFolderById(m[0]); } catch (e) { return null; } }
+
+function sub_(parent, name) { var it = parent.getFoldersByName(name); return it.hasNext() ? it.next() : parent.createFolder(name); }
+
+/** Folder induk dokumen kegiatan. Dibuat otomatis di samping folder KAK bila folder_dok kosong. */
+function dokRoot_(cfg) {
+  var f = folderById_(cfg.folder_dok);
+  if (f) return f;
+  var kak = kakFolder_(), parent = null;
+  if (kak) { var ps = kak.getParents(); if (ps.hasNext()) parent = ps.next(); }
+  f = (parent || DriveApp.getRootFolder()).createFolder('Dokumen Kegiatan ' + (cfg.tahun || '2027'));
+  setSetting_('folder_dok', f.getId(), 'ID folder Drive dokumen kegiatan (dibuat otomatis)');
+  return f;
+}
+
+/** Folder per kegiatan (diawali kode) lalu per pelaksanaan. */
+function pelFolder_(cfg, id, label) {
+  var kode = String(id).split('_')[0];
+  var root = dokRoot_(cfg), kf = null, it = root.getFolders();
+  while (it.hasNext()) { var x = it.next(); if (x.getName().indexOf(kode + ' ') === 0 || x.getName() === kode) { kf = x; break; } }
+  if (!kf) {
+    var nama = '';
+    try { var rs = rows_('Kegiatan'); for (var i = 0; i < rs.length; i++) if (String(rs[i].kode).trim() === kode) { nama = String(rs[i].nama || ''); break; } } catch (e) {}
+    kf = root.createFolder((kode + ' ' + nama.replace(/[\\/:*?"<>|]+/g, ' ')).trim().slice(0, 120));
+  }
+  return sub_(kf, (id + ' ' + String(label || '').replace(/[\\/:*?"<>|]+/g, ' ')).trim().slice(0, 80));
+}
+
+/** Unggah dokumen dari item checklist: { id, k, label, name, mime, data(base64), by } */
+function uploadDoc_(req, cfg) {
+  var id = String(req.id || ''), k = String(req.k || '');
+  var name = String(req.name || '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 180);
+  if (!/^[\d.]+_[A-Za-z0-9]+$/.test(id) || !/^[a-z0-9_]+$/i.test(k) || !name || !req.data) return { error: 'bad_request' };
+  if (BAD_EXT.test(name)) return { error: 'tipe', message: 'Jenis berkas ini tidak diizinkan' };
+  var bytes = Utilities.base64Decode(String(req.data));
+  if (bytes.length > 15 * 1024 * 1024) return { error: 'besar', message: 'Maksimal 15 MB per berkas' };
+  var folder = pelFolder_(cfg, id, req.label);
+  var file = folder.createFile(Utilities.newBlob(bytes, String(req.mime || 'application/octet-stream'), '[' + k + '] ' + name));
+  file.setDescription('Diunggah dari dashboard oleh ' + String(req.by || '-') + ' · ' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'));
+  return { ok: true, url: file.getUrl(), folder: folder.getUrl() };
+}
+
+/* ======================= v2.5: DRAF LAPORAN ======================= */
+
+/** Membuat Google Doc laporan dari isian pelaksanaan. req.d dikirim dashboard. */
+function laporan_(req, cfg) {
+  var d = req.d || {}, id = String(d.id || '');
+  if (!/^[\d.]+_[A-Za-z0-9]+$/.test(id)) return { error: 'bad_request' };
+  var t = function (v) { return String(v == null ? '' : v).slice(0, 5000); };
+  var rp = function (n) { return 'Rp ' + Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
+  var folder = pelFolder_(cfg, id, d.bulan);
+  var title = 'Laporan ' + t(d.kode) + ' ' + t(d.bulan) + ' - ' + t(d.nama).slice(0, 80);
+  var peserta = (Number(d.l) || 0) + (Number(d.p) || 0);
+  var tanggal = d.mulai ? (t(d.mulai) + (d.selesai && d.selesai !== d.mulai ? ' s.d. ' + t(d.selesai) : '')) : '[lengkapi tanggal]';
+  var real = (d.rab || []).map(function (r) { return t(r.akun) + ': ' + rp(r.real); }).join('\n');
+  var tpl = folderFile_(cfg.template_laporan), doc;
+  if (tpl) {
+    var copy = tpl.makeCopy(title, folder);
+    doc = DocumentApp.openById(copy.getId());
+    var map = { kode: d.kode, nama: d.nama, bulan: d.bulan, tanggal: tanggal, lokasi: d.lokasi, pic: d.pic, mekanisme: d.mek, output: d.output, target: d.target,
+      peserta: peserta + ' orang (L ' + (Number(d.l) || 0) + ', P ' + (Number(d.p) || 0) + ')', capaian: d.cap || '[lengkapi]', kendala: d.cat || '-',
+      pagu: rp(d.pagu), realisasi: rp(d.real), realisasi_mak: real || '-', disusun: d.by };
+    for (var k in map) doc.getBody().replaceText('\\{\\{' + k + '\\}\\}', t(map[k]));
+  } else {
+    doc = DocumentApp.create(title);
+    var b = doc.getBody(), H = DocumentApp.ParagraphHeading;
+    b.appendParagraph('LAPORAN KEGIATAN').setHeading(H.TITLE).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+    b.appendParagraph(t(d.nama)).setHeading(H.SUBTITLE).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+    b.appendParagraph('Proyek SMIAS (GCP/INS/805/GFF) · PLU TNBTS · ' + t(cfg.tahun || '2027')).setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+    b.appendTable([
+      ['Kode kegiatan', t(d.kode)], ['Output', t(d.output)], ['Waktu pelaksanaan', tanggal], ['Lokasi', t(d.lokasi) || '[lengkapi]'],
+      ['PIC', t(d.pic)], ['Mekanisme', t(d.mek)], ['Peserta', peserta + ' orang (laki-laki ' + (Number(d.l) || 0) + ', perempuan ' + (Number(d.p) || 0) + ')']
+    ]);
+    b.appendParagraph('1. Latar belakang dan tujuan').setHeading(H.HEADING2);
+    b.appendParagraph('Target capaian: ' + (t(d.target) || '[lengkapi]'));
+    b.appendParagraph('[Uraikan latar belakang singkat sesuai KAK.]');
+    b.appendParagraph('2. Pelaksanaan kegiatan').setHeading(H.HEADING2);
+    b.appendParagraph('[Uraikan rangkaian acara, narasumber, dan pihak yang terlibat.]');
+    b.appendParagraph('3. Hasil dan capaian').setHeading(H.HEADING2);
+    b.appendParagraph(t(d.cap) || '[lengkapi]');
+    b.appendParagraph('4. Kendala dan tindak lanjut').setHeading(H.HEADING2);
+    b.appendParagraph(t(d.cat) || '-');
+    b.appendParagraph('5. Realisasi anggaran').setHeading(H.HEADING2);
+    var rows = [['Uraian', 'Jumlah']];
+    (d.rab || []).forEach(function (r) { if (Number(r.real)) rows.push([t(r.akun), rp(r.real)]); });
+    rows.push(['Pagu termin', rp(d.pagu)], ['Total realisasi / SPJ', rp(d.real)], ['Uang muka diterima', rp(d.um)]);
+    b.appendTable(rows);
+    b.appendParagraph('6. Lampiran dokumen').setHeading(H.HEADING2);
+    (d.docs || []).forEach(function (x) {
+      var p = b.appendListItem((x.ok ? '✓ ' : '☐ ') + t(x.nm));
+      if (x.ln && /^https:\/\//.test(x.ln)) { p.appendText(' — tautan'); var tx = p.editAsText(); var n = tx.getText().length; tx.setLinkUrl(n - 6, n - 1, x.ln); }
+    });
+    b.appendParagraph('');
+    b.appendParagraph('Disusun oleh: ' + (t(d.by) || '........................') + '\nTanggal: ' + Utilities.formatDate(new Date(), TZ, 'd MMMM yyyy'));
+    doc.saveAndClose();
+    DriveApp.getFileById(doc.getId()).moveTo(folder);
+  }
+  return { ok: true, url: doc.getUrl ? doc.getUrl() : DriveApp.getFileById(doc.getId()).getUrl() };
+}
+
+function folderFile_(v) { var m = /[-\w]{25,}/.exec(String(v || '')); if (!m) return null; try { return DriveApp.getFileById(m[0]); } catch (e) { return null; } }
+
+/* ======================= v2.5: TUGAS HARIAN (PENGINGAT + KALENDER) ======================= */
+
+/** Jalankan SEKALI dari editor: memasang pemicu harian() tiap pagi ±06.00 WIB, lalu langsung menjalankannya. */
+function pasangPemicu() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'harian') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('harian').timeBased().everyDays(1).atHour(6).inTimezone(TZ).create();
+  harian();
+}
+
+function harian() {
+  var cfg = settings_();
+  var ctx = ctx_(cfg);
+  var dow = new Date(ctx.today * 864e5).getUTCDay();
+  if (!/^(tidak|no|0)$/i.test(cfg.pengingat_aktif || '') && dow > 0 && dow < 6) { try { pengingat_(ctx, cfg); } catch (e) { Logger.log('Pengingat: ' + e); } }
+  if (!/^(tidak|no|0)$/i.test(cfg.kalender_aktif || '')) { try { kalender_(ctx, cfg); } catch (e) { Logger.log('Kalender: ' + e); } }
+}
+
+var BLN_ = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+var yes_ = function (v) { return /^(ya|y|yes|true|1)$/i.test(String(v == null ? '' : v).trim()); };
+var num_ = function (v) { var n = Number(String(v == null ? '' : v).replace(/[^\d.-]/g, '')); return isFinite(n) ? n : 0; };
+/* Tanggal sebagai nomor hari UTC agar tidak terpengaruh zona waktu skrip. */
+function dn_(y, m, d) { return Math.floor(Date.UTC(y, m, d) / 864e5); }
+function pdn_(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? dn_(+m[1], +m[2] - 1, +m[3]) : null; }
+function ymd_(n) { var d = new Date(n * 864e5); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2); }
+function fdn_(n) { var d = new Date(n * 864e5); return d.getUTCDate() + ' ' + BLN_[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); }
+
+/** Membangun daftar pelaksanaan + status + tenggat (logika sama dengan app.js). */
+function ctx_(cfg) {
+  var year = num_(cfg.tahun) || 2027;
+  var R = { kak: num_(cfg.tenggat_kak_hari) || 14, um: num_(cfg.tenggat_um_hk) || 10, spj: num_(cfg.tenggat_spj_hk) || 7, lap: num_(cfg.tenggat_lap_hk) || 14 };
+  var libur = {}; rows_('Libur').forEach(function (r) { libur[String(r.tanggal)] = 1; });
+  var ck = rows_('Checklist').filter(function (r) { return String(r.aktif).trim() === '' || yes_(r.aktif); });
+  var all = ck.map(function (r) { return String(r.kode).trim(); });
+  var req = ck.filter(function (r) { return yes_(r.syarat_selesai); }).map(function (r) { return String(r.kode).trim(); });
+  if (!req.length) req = ck.filter(function (r) { return num_(r.tahap) === 4; }).map(function (r) { return String(r.kode).trim(); });
+  var today = pdn_(Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'));
+  var addHK = function (n, k) { var s = k < 0 ? -1 : 1, c = Math.abs(k); while (c > 0) { n += s; var w = new Date(n * 864e5).getUTCDay(); if (w && w < 6 && !libur[ymd_(n)]) c--; } return n; };
+  var recs = {};
+  var d = ss_().getSheetByName('Data');
+  if (d && d.getLastRow() > 1) d.getRange(2, 1, d.getLastRow() - 1, 2).getValues().forEach(function (r) { try { recs[String(r[0])] = JSON.parse(r[1]); } catch (e) {} });
+  var keg = {}, list = [];
+  rows_('Kegiatan').forEach(function (k) {
+    var kode = String(k.kode).trim(); keg[kode] = k;
+    BLN_.forEach(function (b, m) { if (num_(k[b]) > 0) list.push({ id: kode + '_' + ('0' + (m + 1)).slice(-2), kode: kode, m0: m }); });
+  });
+  Object.keys(recs).forEach(function (id) { var i = (recs[id] || {}).i || {}; if (i.x && !i.del && keg[i.kode]) list.push({ id: id, kode: i.kode, m0: num_(i.m), x: 1 }); });
+  var runs = list.map(function (p) {
+    var r = recs[p.id] || { i: {}, d: {} }, i = r.i || {}, dd = r.d || {};
+    var dv = function (k) { return (dd[k] || {}).v || 0; };
+    var m = (i.m != null && i.m !== '') ? num_(i.m) : p.m0;
+    var mu = pdn_(i.mulai), se = pdn_(i.selesai) || mu, st;
+    if (i.st === 'batal') st = 'batal'; else if (i.st === 'tunda') st = 'tunda';
+    else if (req.length && req.every(function (k) { return dv(k) > 0; })) st = 'selesai';
+    else if (se != null && today > se) st = 'pelaporan'; else if (mu != null && today >= mu) st = 'berjalan';
+    else if (all.some(function (k) { return dv(k) > 0; })) st = 'persiapan'; else st = 'belum';
+    var est = mu == null, start = mu != null ? mu : dn_(year, m, 1), end = se != null ? se : start;
+    var dl = [
+      { k: 'kak', nm: 'KAK & RAB ke PMU/FO', due: start - R.kak, done: dv('kak') > 0 && dv('rab') > 0, est: est },
+      { k: 'um', nm: 'Pengajuan uang muka ke FO', due: addHK(start, -R.um), done: dv('um') > 0, est: est },
+      { k: 'spj', nm: 'SPJ keuangan ke FO', due: addHK(end, R.spj), done: dv('spj') > 0, est: est, post: 1 },
+      { k: 'lap', nm: 'Laporan kegiatan', due: addHK(end, R.lap), done: dv('lap') > 0, est: est, post: 1 }];
+    var k = keg[p.kode];
+    return { id: p.id, kode: p.kode, nama: String(k.nama || ''), pic: String(k.pic || '').trim(), lokasi: String(i.lok || k.lokasi || ''), m: m, mu: mu, se: se, st: st, dl: dl };
+  });
+  return { year: year, today: today, runs: runs };
+}
+
+/** Email pengingat: tenggat lewat atau dalam N hari. Rekap lengkap ke email_rekap, ringkasan per PIC ke email:<peran>. */
+function pengingat_(ctx, cfg) {
+  var H = num_(cfg.pengingat_hari) || 3, items = [];
+  ctx.runs.forEach(function (p) {
+    if (p.st === 'batal' || p.st === 'selesai' || p.st === 'tunda') return;
+    p.dl.forEach(function (d) { if (d.done || (d.post && d.est)) return; var n = d.due - ctx.today; if (n <= H) items.push({ p: p, d: d, n: n }); });
+    if (p.mu == null && dn_(ctx.year, p.m + 1, 0) < ctx.today) items.push({ p: p, d: { nm: 'Tanggal pelaksanaan belum diisi', due: dn_(ctx.year, p.m + 1, 0), est: true }, n: -1 });
+  });
+  if (!items.length) return;
+  items.sort(function (a, b) { return a.n - b.n; });
+  var url = String(cfg.url_dashboard || 'https://smias-tnbts.github.io/dashboard/').replace(/#.*$/, '');
+  var roles = Object.keys(cfg).filter(function (k) { return k.indexOf('email:') === 0 && String(cfg[k]).indexOf('@') > 0; });
+  var esc = function (v) { return String(v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var html = function (list, who) {
+    var late = list.filter(function (x) { return x.n < 0; }), soon = list.filter(function (x) { return x.n >= 0; });
+    var row = function (x) { return '<tr><td style="padding:6px 8px;border-bottom:1px solid #e5e7eb;white-space:nowrap;color:' + (x.n < 0 ? '#b42318' : '#b54708') + '"><b>' + (x.n < 0 ? (x.d.est && x.d.nm.indexOf('Tanggal') === 0 ? 'Isi data' : (-x.n) + ' hr lewat') : x.n === 0 ? 'Hari ini' : x.n + ' hari lagi') + '</b></td><td style="padding:6px 8px;border-bottom:1px solid #e5e7eb"><b>' + esc(x.d.nm) + '</b><br><span style="color:#667085">' + esc(x.p.kode) + ' · ' + esc(x.p.nama.slice(0, 90)) + ' · ' + BLN_[x.p.m] + ' · tenggat ' + fdn_(x.d.due) + (x.d.est ? ' (perkiraan)' : '') + '</span><br><a href="' + url + '#p=' + encodeURIComponent(x.p.id) + '">Buka checklist</a></td></tr>'; };
+    return '<div style="font-family:Arial,sans-serif;font-size:14px;color:#101828;max-width:680px">' +
+      '<p>Selamat pagi' + (who ? ' ' + esc(who) : '') + ', berikut tenggat SOP kegiatan SMIAS PLU TNBTS yang perlu ditindaklanjuti:</p>' +
+      (late.length ? '<h3 style="color:#b42318;margin:16px 0 6px">Sudah lewat tenggat (' + late.length + ')</h3><table style="border-collapse:collapse;width:100%">' + late.map(row).join('') + '</table>' : '') +
+      (soon.length ? '<h3 style="color:#b54708;margin:16px 0 6px">Jatuh tempo dalam ' + H + ' hari (' + soon.length + ')</h3><table style="border-collapse:collapse;width:100%">' + soon.map(row).join('') + '</table>' : '') +
+      '<p style="margin-top:18px"><a href="' + url + '#tugas" style="background:#1f5c3a;color:#fff;padding:9px 14px;border-radius:8px;text-decoration:none">Buka Tugas saya di dashboard</a></p>' +
+      '<p style="color:#667085;font-size:12px">Email otomatis dari dashboard SMIAS TNBTS. Atur penerima di sheet Pengaturan (email_rekap, email:&lt;peran&gt;) atau matikan dengan pengingat_aktif = Tidak.</p></div>';
+  };
+  var subj = function (list) { var l = list.filter(function (x) { return x.n < 0; }).length; return '[SMIAS TNBTS] ' + (l ? l + ' tenggat lewat, ' : '') + (list.length - l) + ' tenggat dalam ' + H + ' hari'; };
+  var sent = {};
+  var rekap = String(cfg.email_rekap || '').split(/[,;\s]+/).filter(function (e) { return e.indexOf('@') > 0; });
+  if (rekap.length) { MailApp.sendEmail({ to: rekap.join(','), subject: subj(items) + ' · rekap', htmlBody: html(items, ''), name: 'Dashboard SMIAS TNBTS' }); rekap.forEach(function (e) { sent[e.toLowerCase()] = 1; }); }
+  roles.forEach(function (key) {
+    var role = key.slice(6).trim().toLowerCase(); if (!role) return;
+    var mine = items.filter(function (x) { return x.p.pic.toLowerCase().indexOf(role) >= 0; });
+    var to = String(cfg[key]).split(/[,;\s]+/).filter(function (e) { return e.indexOf('@') > 0 && !sent[e.toLowerCase()]; });
+    if (!mine.length || !to.length) return;
+    MailApp.sendEmail({ to: to.join(','), subject: subj(mine), htmlBody: html(mine, key.slice(6).trim()), name: 'Dashboard SMIAS TNBTS' });
+  });
+}
+
+/** Sinkron Google Calendar "SMIAS TNBTS <tahun>": pelaksanaan bertanggal + tenggat SOP yang belum selesai (digabung per hari). */
+function kalender_(ctx, cfg) {
+  var cal = null;
+  if (cfg.kalender_id) { try { cal = CalendarApp.getCalendarById(cfg.kalender_id); } catch (e) { cal = null; } }
+  if (!cal) {
+    cal = CalendarApp.createCalendar('SMIAS TNBTS ' + ctx.year, { timeZone: TZ, color: CalendarApp.Color.GREEN, summary: 'Jadwal kegiatan & tenggat SOP SMIAS PLU TNBTS (otomatis dari dashboard)' });
+    setSetting_('kalender_id', cal.getId(), 'Diisi otomatis; bagikan kalender ini ke tim dari Google Calendar');
+  }
+  var url = String(cfg.url_dashboard || '').replace(/#.*$/, '');
+  var want = {};
+  var lbl = { kak: 'KAK & RAB', um: 'Uang muka', spj: 'SPJ', lap: 'Laporan' };
+  var grp = {};
+  ctx.runs.forEach(function (p) {
+    if (p.st === 'batal') return;
+    if (p.mu != null) want['run:' + p.id] = { t: '[' + p.kode + '] ' + p.nama.slice(0, 90) + (p.st === 'selesai' ? ' ✓' : ''), a: p.mu, b: (p.se != null ? p.se : p.mu) + 1,
+      d: 'PIC: ' + p.pic + '\nLokasi: ' + p.lokasi + '\nStatus: ' + p.st + (url ? '\n' + url + '#p=' + encodeURIComponent(p.id) : '') };
+    if (p.st === 'selesai' || p.st === 'tunda') return;
+    p.dl.forEach(function (d) { if (d.done || (d.post && d.est)) return; var key = 'due:' + ymd_(d.due) + ':' + d.k; (grp[key] = grp[key] || { due: d.due, k: d.k, est: d.est, ps: [] }).ps.push(p); });
+  });
+  Object.keys(grp).forEach(function (key) {
+    var g = grp[key], codes = g.ps.map(function (p) { return p.kode; });
+    want[key] = { t: '⏰ ' + lbl[g.k] + ' · ' + (codes.length > 3 ? codes.length + ' kegiatan' : codes.join(', ')) + (g.est ? ' (perkiraan)' : ''), a: g.due, b: g.due + 1,
+      d: g.ps.map(function (p) { return p.kode + ' ' + p.nama.slice(0, 80) + ' (' + BLN_[p.m] + ')'; }).join('\n') + (url ? '\n' + url + '#tugas' : '') };
+  });
+  var sh = sheet_('_kalender', ['kunci', 'event_id', 'sig']);
+  var n = sh.getLastRow() - 1, have = {};
+  if (n > 0) sh.getRange(2, 1, n, 3).getValues().forEach(function (r) { if (r[0]) have[r[0]] = { id: r[1], sig: r[2] }; });
+  var out = [], start = Date.now();
+  Object.keys(have).forEach(function (k) { if (!want[k]) { try { cal.getEventById(have[k].id).deleteEvent(); } catch (e) {} delete have[k]; } });
+  Object.keys(want).forEach(function (k) {
+    var w = want[k], sig = w.t + '|' + w.a + '|' + w.b + '|' + w.d;
+    if (have[k] && have[k].sig === sig) { out.push([k, have[k].id, sig]); return; }
+    if (Date.now() - start > 280000) { if (have[k]) out.push([k, have[k].id, have[k].sig]); return; } // sisanya besok
+    if (have[k]) { try { cal.getEventById(have[k].id).deleteEvent(); } catch (e) {} }
+    var ev = cal.createAllDayEvent(w.t, Utilities.parseDate(ymd_(w.a), TZ, 'yyyy-MM-dd'), Utilities.parseDate(ymd_(w.b), TZ, 'yyyy-MM-dd'), { description: w.d });
+    out.push([k, ev.getId(), sig]);
+  });
+  sh.getRange(2, 1, Math.max(sh.getLastRow() - 1, 1), 3).clearContent();
+  if (out.length) sh.getRange(2, 1, out.length, 3).setValues(out);
+  try { sh.hideSheet(); } catch (e) {}
 }
 
 /* ======================= UTIL ======================= */

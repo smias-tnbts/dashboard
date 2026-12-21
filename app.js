@@ -3,6 +3,7 @@ const BLN=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','De
 const API=(window.SMIAS_CONFIG||{}).apiUrl||'';
 let IND=null,ISU=null,ACTS=[],ACT={},STAGES=[],ALLDOCS=[],OUT={},PICS=[],YEAR=2027,RULES={kak:14,um:10,spj:7,lap:14},REQ=[],LIBUR=new Set(),SET={};
 const SIDS=['adm','pra','lak','pasca'];
+let LOK=[];
 const num=v=>{const n=Number(String(v??'').replace(/[^\d.-]/g,''));return isFinite(n)?n:0};
 const yes=v=>/^(ya|y|yes|true|1)$/i.test(String(v??'').trim());
 function applyConfig(c){
@@ -11,6 +12,7 @@ function applyConfig(c){
   OUT={};Object.keys(SET).forEach(k=>{if(k.indexOf('output:')===0)OUT[k.slice(7)]=SET[k]});
   PICS=String(SET.pic||'').split(';').map(x=>x.trim()).filter(Boolean);
   LIBUR=new Set((c.libur||[]).map(String));
+  LOK=(Array.isArray(c.lokasi)&&c.lokasi.length?c.lokasi:LOK0).map(r=>({nm:String(r.nama||''),al:String(r.alias||r.nama||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean),lat:num(r.lat),lng:num(r.lng),j:String(r.jenis||'')})).filter(x=>x.nm&&x.lat&&x.lng);
   const rab={};(c.rab||[]).forEach(r=>{const k=String(r.kode).trim();(rab[k]=rab[k]||[]);
     if(!String(r.uraian||'').trim()&&String(r.sub_kegiatan||'').trim())rab[k].push({sub:String(r.sub_kegiatan),tot:num(r.jumlah)});
     else rab[k].push({akun:String(r.akun||''),ur:String(r.uraian||''),rinc:String(r.rincian||''),sat:num(r.harga_satuan),tot:num(r.jumlah)})});
@@ -27,6 +29,11 @@ function applyConfig(c){
   document.getElementById('foot').textContent=SET.catatan_kaki||'';document.title=(SET.judul||'SMIAS')+' · Dashboard';
 }
 const outN=o=>OUT[o]||('Output '+o);
+/* Lokasi bawaan (perkiraan) bila sheet Lokasi belum ada; koreksi di sheet Lokasi. */
+const LOK0=[['Ranu Pani','ranupani, ranu pani, ranunpani',-8.0164,112.9449,'desa'],['Ngadas','ngadas',-8.016,112.879,'desa'],['Ngadisari','ngadisari',-7.931,112.985,'desa'],['Cemoro Lawang (Seksi I)','cemoro lawang, cemorolawang',-7.929,112.967,'kantor'],['Wonokitri','wonokitri',-7.899,112.898,'desa'],['Kaldera Bromo','kaldera, lautan pasir',-7.947,112.942,'tapak'],['Oro-oro Ombo','oro oro ombo, oro-oro ombo, oro ombo',-8.05,112.932,'tapak'],['Ranu Darungan','darungan',-8.17,112.945,'tapak'],['Pronojiwo','pronojiwo',-8.205,112.935,'desa'],['Kantor Balai Besar TNBTS','balai besar tnbts, kantor balai',-7.9356,112.6512,'kantor'],['Malang','malang',-7.9797,112.6304,'kabupaten'],['Lumajang','lumajang',-8.1335,113.224,'kabupaten'],['Probolinggo','probolinggo',-7.7543,113.2159,'kabupaten'],['Pasuruan','pasuruan',-7.6453,112.9075,'kabupaten']].map(r=>({nama:r[0],alias:r[1],lat:r[2],lng:r[3],jenis:r[4]}));
+/* Cocokkan teks lokasi ke titik: titik tapak/desa diutamakan; kabupaten hanya bila tak ada yang lebih spesifik. */
+function lokOf(txt){const t=String(txt||'').toLowerCase();const hit=LOK.filter(l=>l.al.some(a=>a&&t.includes(a)));
+  const spec=hit.filter(l=>l.j!=='kabupaten');return spec.length?spec:hit}
 const QN=['Q1','Q2','Q3','Q4'],qOf=m=>Math.floor((+m||0)/3),qLbl=q=>QN[q]+' · '+BLN[q*3]+'–'+BLN[q*3+2]+' '+YEAR;
 let TG={};const isOpen=(k,d)=>k in TG?TG[k]:d;
 const MOB=()=>matchMedia('(max-width:700px)').matches;
@@ -172,7 +179,7 @@ function toast(t){const el=document.getElementById('toast');el.textContent=t;el.
 
 /* ---------- views ---------- */
 let view='dashboard',F=F0(),openId=null;
-const views={dashboard,tugas,kegiatan,timeline,kalender,rekap,indikator,isu,keuangan,dokumen,data};
+const views={dashboard,tugas,kegiatan,timeline,kalender,peta,rekap,indikator,isu,keuangan,dokumen,data};
 function drill(spec){
   F=F0();let go='kegiatan';
   String(spec).split(';').forEach(kv=>{const i=kv.indexOf('=');const k=kv.slice(0,i),v=decodeURIComponent(kv.slice(i+1));if(k==='go')go=v;else if(k==='mk'){TG['mk'+v]=true;MAKK=''}else if(k in F)F[k]=v});
@@ -193,7 +200,8 @@ function rerender(fromRemote,noPanel){
   if(view==='keuangan')drawS(P);
   if(!document.getElementById('totop')){const b=document.createElement('button');b.id='totop';b.className='totop noprint';b.dataset.a='top';b.hidden=true;b.setAttribute('aria-label','Kembali ke atas');b.textContent='↑';document.body.appendChild(b)}
 }
-function route(){const h=location.hash.slice(1);view=views[h]?h:'dashboard';rerender();scrollTo(0,0)}
+function route(){let h=location.hash.slice(1);if(h.indexOf('p=')===0){const id=decodeURIComponent(h.slice(2));history.replaceState(null,'','#tugas');h='tugas';view='tugas';rerender();scrollTo(0,0);if(runs().some(x=>x.id===id)){openId=id;panel()}return}
+  view=views[h]?h:'dashboard';rerender();scrollTo(0,0)}
 
 function head(crumb,title,sub,right){return '<div class="head"><div><div class="crumb">'+crumb+'</div><h1>'+title+'</h1>'+(sub?'<div class="mute" style="margin-top:6px">'+sub+'</div>':'')+'</div>'+(right||'')+'</div>'}
 const badge=s=>'<span class="badge s-'+s+'">'+STAT[s]+'</span>';
@@ -413,12 +421,12 @@ function panel(P){
   h+='<div class="card"><dl class="info"><div><dt>Output</dt><dd>'+esc(outN(a.output))+'</dd></div><div><dt>PIC & tim</dt><dd>'+esc(a.pic||'—')+'</dd></div><div><dt>Lokasi</dt><dd>'+esc(a.lokasi||'—')+'</dd></div><div><dt>Mekanisme</dt><dd>'+esc(a.mek||'—')+'</dd></div><div style="grid-column:1/-1"><dt>Target capaian</dt><dd>'+esc(a.target||'—')+'</dd></div><div><dt>Pagu kegiatan '+YEAR+'</dt><dd>'+rp(a.pagu)+'</dd></div><div style="grid-column:1/-1"><dt>KAK</dt><dd class="kakd">'+(a.kak?'<a class="lnk" href="'+esc(a.kak)+'" target="_blank" rel="noopener">Buka KAK di Drive ↗</a>':'<span class="mute">Belum ada tautan</span>')+(a.kakUpd?'<span class="sm mute">Revisi terakhir '+esc(kakDate(a.kakUpd))+(a.kakBy?' · '+esc(a.kakBy):'')+'</span>':'')+'<label class="btn sm" for="kakf">Unggah KAK revisi</label><input type="file" id="kakf" data-kode="'+esc(a.kode)+'" accept=".doc,.docx,.pdf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></dd></div></dl>'+(isuOpen(a.kode).length?'<div class="pisu"><b class="sm">Isu terbuka untuk kegiatan ini</b>'+isuOpen(a.kode).map(x=>'<button class="pi" data-isuq="'+esc(a.kode)+'"><span class="badge '+PRC[x.prio]+'">'+esc(x.prio||'-')+'</span><span>'+esc(x.isu)+'</span></button>').join('')+'</div>':'')+'</div>';
   h+='<div class="card"><h3 style="margin-bottom:10px">Jadwal & status</h3><div class="fr"><label class="fld">Tanggal mulai<input type="date" data-f="mulai" value="'+esc(i.mulai||'')+'"></label><label class="fld">Tanggal selesai<input type="date" data-f="selesai" value="'+esc(i.selesai||'')+'"></label>'+
    '<label class="fld">Bulan rencana<select data-f="m">'+BLN.map((b,k)=>'<option value="'+k+'"'+(k===p.m?' selected':'')+'>'+b+' '+YEAR+(k===p.m0&&!p.x?' (AWP)':'')+'</option>').join('')+'</select></label>'+
-   '<label class="fld">Status khusus<select data-f="st"><option value="">Otomatis</option><option value="tunda"'+(i.st==='tunda'?' selected':'')+'>Ditunda</option><option value="batal"'+(i.st==='batal'?' selected':'')+'>Dibatalkan</option></select></label>'+(p.x?'<label class="fld">Pagu termin (Rp)<input inputmode="numeric" data-f="pagu" value="'+esc(i.pagu||'')+'"></label><div class="fld">&nbsp;<button type="button" class="btn" style="color:var(--r)" data-del="'+esc(p.id)+'">Hapus pelaksanaan tambahan</button></div>':'')+'</div>'+
+   '<label class="fld">Lokasi pelaksanaan<input data-f="lok" value="'+esc(i.lok||'')+'" placeholder="'+esc(a.lokasi||'mis. Ranupani')+'"></label><label class="fld">Status khusus<select data-f="st"><option value="">Otomatis</option><option value="tunda"'+(i.st==='tunda'?' selected':'')+'>Ditunda</option><option value="batal"'+(i.st==='batal'?' selected':'')+'>Dibatalkan</option></select></label>'+(p.x?'<label class="fld">Pagu termin (Rp)<input inputmode="numeric" data-f="pagu" value="'+esc(i.pagu||'')+'"></label><div class="fld">&nbsp;<button type="button" class="btn" style="color:var(--r)" data-del="'+esc(p.id)+'">Hapus pelaksanaan tambahan</button></div>':'')+'</div>'+
    '<h3 style="margin:16px 0 8px">Tenggat SOP'+(i.mulai?'':' <span class="sm mute">(perkiraan dari bulan rencana)</span>')+'</h3><div class="dl">'+deadlines(p).map(d=>{const n=diff(d.due,TODAY);const c=d.done?'ok':n<0?'od':n<=5?'soon':'';return '<div class="row"><span>'+d.nm+'</span><b class="'+c+'" style="padding:2px 8px;border-radius:6px">'+(d.done?'✓ ':'')+fd(d.due)+(!d.done?(n<0?' · lewat '+(-n)+' hr':' · '+n+' hr'):'')+'</b></div>'}).join('')+'</div></div>';
   STAGES.forEach((sg,si)=>{const its=sg.items;const done=its.filter(it=>dv(p,it[0])>0).length;
     h+='<details class="stg"'+((opn.length?opn[si]:si===['adm','pra','lak','pasca','selesai'].indexOf(tahap(p,s))||(tahap(p,s)==='selesai'&&si===3))?' open':'')+'><summary><span class="num">'+(si+1)+'</span>'+sg.nm+'<span class="c">'+done+'/'+its.length+'</span>'+(done<its.length?'<button class="btn sm all" data-all="'+si+'">Centang semua</button>':'')+'</summary>'+
     its.map(it=>{const d=(p.r.d||{})[it[0]]||{};const v=d.v||0;const u=safeUrl(d.ln);
-      return '<div class="it"><div class="h"><input type="checkbox" id="c_'+it[0]+'" data-d="'+it[0]+'"'+(v===1?' checked':'')+(v===2?' disabled':'')+'><label for="c_'+it[0]+'">'+it[1]+(it[2]?'<small>'+esc(it[2])+'</small>':'')+(d.by&&d.t?'<small>Diperbarui '+esc(d.by)+' · '+new Date(d.t).toLocaleDateString('id-ID')+'</small>':'')+'</label>'+(it[3]?'<button class="na'+(v===2?' on':'')+'" data-na="'+it[0]+'">Tidak perlu</button>':'')+'</div>'+
+      return '<div class="it"><div class="h"><input type="checkbox" id="c_'+it[0]+'" data-d="'+it[0]+'"'+(v===1?' checked':'')+(v===2?' disabled':'')+'><label for="c_'+it[0]+'">'+it[1]+(it[2]?'<small>'+esc(it[2])+'</small>':'')+(d.by&&d.t?'<small>Diperbarui '+esc(d.by)+' · '+new Date(d.t).toLocaleDateString('id-ID')+'</small>':'')+'</label>'+(v!==2?'<label class="up" title="Unggah dokumen '+esc(it[1])+'"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.5 12.6 21a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.3-8.3"/></svg><input type="file" multiple data-up="'+it[0]+'" hidden></label>':'')+(it[3]?'<button class="na'+(v===2?' on':'')+'" data-na="'+it[0]+'">Tidak perlu</button>':'')+'</div>'+
       (v===1?'<div class="more"><input type="date" data-dd="'+it[0]+'" data-k="tg" value="'+esc(d.tg||'')+'" aria-label="Tanggal"><input type="url" data-dd="'+it[0]+'" data-k="ln" value="'+esc(d.ln||'')+'" placeholder="Tautan dokumen (Google Drive, https://…)" aria-label="Tautan">'+(u?'<a class="lnk ct" href="'+esc(u)+'" target="_blank" rel="noopener">Buka dokumen ↗</a>':'')+'<input class="ct" data-dd="'+it[0]+'" data-k="ct" value="'+esc(d.ct||'')+'" placeholder="Catatan / nomor surat" aria-label="Catatan"></div>':'')+'</div>'}).join('')+'</details>'});
   const sisa=(+i.um||0)-(+i.real||0);
   const rl=a.rab.filter(r=>r.akun&&r.tot);const rtt=rl.reduce((x,r)=>x+r.tot,0);const ak={};rl.forEach(r=>{const c=r.akun.slice(0,6);(ak[c]=ak[c]||{nm:r.akun,v:0}).v+=r.tot});
@@ -428,6 +436,7 @@ function panel(P){
    '<div class="dl" style="margin-top:10px"><div class="row">Serapan terhadap pagu termin<b style="color:'+(+i.real>p.pg?'var(--r)':'inherit')+'">'+pct(+i.real||0,p.pg).toLocaleString('id-ID')+'%</b></div>'+(i.um?'<div class="row">Sisa uang muka '+(sisa>=0?'dikembalikan':'kurang bayar')+'<b>'+rp(Math.abs(sisa))+'</b></div>':'')+'</div></div>';
   h+='<div class="card"><h3 style="margin-bottom:10px">Hasil & substansi</h3><div class="fr"><label class="fld">Peserta laki-laki<input inputmode="numeric" data-f="l" value="'+esc(i.l||'')+'"></label><label class="fld">Peserta perempuan<input inputmode="numeric" data-f="p" value="'+esc(i.p||'')+'"></label></div>'+
    '<label class="fld" style="margin-top:10px">Capaian / nilai penting<textarea rows="3" data-f="cap" placeholder="Hasil utama, kesepakatan, data lapangan…">'+esc(i.cap||'')+'</textarea></label><label class="fld" style="margin-top:10px">Kendala / tindak lanjut<textarea rows="2" data-f="cat">'+esc(i.cat||'')+'</textarea></label>'+
+   '<div class="lapbox"><div><b>Draf laporan kegiatan</b><div class="sm mute">Google Doc dari isian di atas, realisasi per MAK, dan tautan dokumen checklist. Bisa diunduh sebagai Word.</div></div>'+(safeUrl(i.lapDoc)?'<a class="btn sm pri" href="'+esc(i.lapDoc)+'" target="_blank" rel="noopener">Buka draf ↗</a><button class="btn sm" data-lap="1">Buat ulang</button>':'<button class="btn sm pri" data-lap="1">Buat draf laporan</button>')+'</div>'+
    (i.t?'<p class="sm mute" style="margin:10px 0 0">Terakhir diperbarui '+esc(i.by||'')+' · '+new Date(i.t).toLocaleString('id-ID')+'</p>':'')+'</div>';
   h+='</div></aside>';
   L.innerHTML=h;const np=L.querySelector('.panel');np.scrollTop=st;
@@ -454,6 +463,30 @@ function confirmBox(msg,ok){const L=document.getElementById('layer');L.innerHTML
 
 /* ---------- unggah KAK ---------- */
 function kakDate(s,short){const m=/^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}:\d{2}))?/.exec(String(s||''));if(!m)return String(s||'');const d=new Date(+m[1],+m[2]-1,+m[3]);return short?d.getDate()+' '+BLN[d.getMonth()]:fd(d)+(m[4]?' '+m[4]:'')}
+const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(f)});
+const needV25=e=>e&&e.code==='unknown_action'?'Fitur ini butuh Code.gs v2.5 (tempel & deploy ulang).':(e&&e.message)||'gagal';
+async function uploadDoc(input){
+  const id=openId,k=input.dataset.up,files=[...input.files];input.value='';if(!id||!files.length)return;
+  if(!navigator.onLine||!API){toast('Perlu koneksi internet untuk mengunggah.');return}
+  const big=files.find(f=>f.size>15*1024*1024);if(big){toast('Maksimal 15 MB per berkas: '+big.name);return}
+  const p=runs().find(x=>x.id===id);const it=ALLDOCS.find(d=>d.k===k);let last=null,n=0;
+  for(const f of files){n++;toast('Mengunggah '+(files.length>1?n+'/'+files.length+' ':'')+f.name+' …');
+    try{last=await api('uploadDoc',{id,k,label:BLN[p?p.m:0]+' '+YEAR,name:f.name,mime:f.type||'',data:await b64(f),by:ME||'Tanpa nama'})}
+    catch(e){toast('Gagal mengunggah '+f.name+': '+needV25(e));return}}
+  const ln=files.length>1?last.folder:last.url;
+  setDoc(id,k,{v:1,tg:((rec(id).d||{})[k]||{}).tg||ymd(new Date()),ln});buzz();if(openId===id){panel();VD=1}
+  toast('✓ '+(it?it.nm:k)+': '+files.length+' berkas tersimpan di Drive.');
+}
+async function makeLap(){
+  const id=openId;const p=runs().find(x=>x.id===id);if(!p)return;if(!navigator.onLine||!API){toast('Perlu koneksi internet.');return}
+  const a=p.a,i=p.r.i||{};const ra=(i.ra&&typeof i.ra==='object')?i.ra:{};const nm={};a.rab.forEach(r=>{if(r.akun){const c=r.akun.slice(0,6);nm[c]=nm[c]||r.akun}});
+  const d={id,kode:a.kode,nama:a.nama,bulan:BLN[p.m]+' '+YEAR,mulai:i.mulai||'',selesai:i.selesai||'',lokasi:i.lok||a.lokasi,pic:a.pic.trim(),mek:a.mek.trim(),output:outN(a.output),target:a.target,
+    l:+i.l||0,p:+i.p||0,cap:i.cap||'',cat:i.cat||'',pagu:p.pg,real:+i.real||0,um:+i.um||0,by:ME||'',
+    rab:Object.keys(nm).map(c=>({akun:nm[c],real:+ra[c]||0})),docs:ALLDOCS.filter(x=>dv(p,x.k)!==2).map(x=>{const o=(p.r.d||{})[x.k]||{};return{nm:x.nm,ok:dv(p,x.k)===1,ln:safeUrl(o.ln)}})};
+  toast('Membuat draf laporan …');
+  try{const res=await api('laporan',{d});setInfo(id,{lapDoc:res.url});if(openId===id){panel();VD=1}toast('Draf laporan siap.');window.open(res.url,'_blank','noopener')}
+  catch(e){toast('Gagal membuat draf: '+needV25(e))}
+}
 async function uploadKak(input){
   const f=input.files&&input.files[0];const kode=input.dataset.kode;input.value='';if(!f||!kode)return;
   if(!/\.(docx?|pdf)$/i.test(f.name)){toast('Pilih berkas .doc, .docx, atau .pdf.');return}
@@ -668,7 +701,7 @@ function frameworkSection(P){
 /* ---------- interaksi ---------- */
 function buzz(){try{if(navigator.vibrate)navigator.vibrate(12)}catch(e){}}
 let PALI=0,PALR=[];
-const PAGES=[['dashboard','Dashboard'],['tugas','Tugas saya'],['indikator','Indikator'],['kegiatan','Kegiatan'],['timeline','Timeline'],['kalender','Kalender'],['rekap','Rekap bulanan'],['isu','Isu & tindak lanjut'],['keuangan','Keuangan'],['dokumen','Dokumen'],['data','Data & Sinkron']];
+const PAGES=[['dashboard','Dashboard'],['tugas','Tugas saya'],['indikator','Indikator'],['kegiatan','Kegiatan'],['timeline','Timeline'],['kalender','Kalender'],['peta','Peta TNBTS'],['rekap','Rekap bulanan'],['isu','Isu & tindak lanjut'],['keuangan','Keuangan'],['dokumen','Dokumen'],['data','Data & Sinkron']];
 function palette(){
   const L=document.getElementById('layer');openId=null;
   L.innerHTML='<div class="ov" data-a="close"></div><div class="pal" role="dialog" aria-modal="true" aria-label="Pencarian cepat"><div class="palin"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="palq" placeholder="Cari kegiatan, kode, bulan, isu, MAK, halaman…" autocomplete="off" spellcheck="false"><button class="x" data-a="close" aria-label="Tutup">×</button></div><div id="palr" class="palr" role="listbox"></div><div class="palh sm mute">↑ ↓ pilih · Enter buka · Esc tutup · pintasan Ctrl K atau /</div></div>';
@@ -717,6 +750,7 @@ function kalender(P){
   let h=head('SMIAS Portal › Kalender','Kalender '+BLN[m]+' '+YEAR,'Pelaksanaan (bertanggal) dan tenggat SOP. Ketuk item untuk membuka checklist.',
     '<div class="seg sm2 noprint"><button data-calm="'+Math.max(0,m-1)+'"'+(m?'':' disabled')+' aria-label="Bulan sebelumnya">‹</button><button data-calm="'+(TODAY.getFullYear()===YEAR?TODAY.getMonth():0)+'">Bulan ini</button><button data-calm="'+Math.min(11,m+1)+'"'+(m<11?'':' disabled')+' aria-label="Bulan berikutnya">›</button></div>');
   h+='<div class="mchips noprint">'+BLN.map((b,i)=>'<button class="chip sm2'+(i===m?' on':'')+'" data-calm="'+i+'">'+b+'</button>').join('')+'</div>';
+  if(SET.kalender_id)h+='<div class="note noprint" style="margin-bottom:10px">Jadwal & tenggat ini juga tersinkron tiap pagi ke Google Calendar <b>SMIAS TNBTS '+YEAR+'</b>. <a class="lnk" href="https://calendar.google.com/calendar/u/0/r?cid='+encodeURIComponent(SET.kalender_id)+'" target="_blank" rel="noopener">Tambahkan ke kalender saya ↗</a></div>';
   h+='<div class="legend"><span style="--c:var(--b)">Pelaksanaan</span><span style="--c:var(--o)">Tenggat SOP</span><span style="--c:var(--r)">Tenggat lewat</span><span style="--c:var(--gs)">Libur / akhir pekan</span></div>';
   const off=(first.getDay()+6)%7;
   h+='<div class="card cal" style="padding:8px"><div class="cgrid">'+['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(d=>'<div class="ch2">'+d+'</div>').join('');
@@ -730,6 +764,65 @@ function kalender(P){
   if(und.length)h+='<div class="card"><h2 style="margin-bottom:6px">Terjadwal '+BLN[m]+' (tanggal belum diisi)</h2><p class="sm mute" style="margin:0 0 8px">Isi tanggal mulai di panel pelaksanaan agar muncul di kalender.</p><div class="runs" style="border:0;background:none;padding:0">'+und.map(p=>{const s=status(p);return '<button class="run" data-open="'+esc(p.id)+'"><b>'+esc(p.kode)+'</b>'+badge(s)+'<span class="sm">'+esc(p.a.nama.slice(0,60))+'</span></button>'}).join('')+'</div></div>';
   return h;
 }
+
+/* ---------- peta ---------- */
+let MAP=null,MLAY=null,BLAY=null,BASE=null,PK='',PB=(()=>{try{return localStorage.getItem('smias-peta-base')||'topo'}catch(e){return 'topo'}})();
+const BASES={topo:['Topografi','https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png','© OpenStreetMap, SRTM · OpenTopoMap',17],
+  sat:['Satelit','https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}','© Esri, Maxar, Earthstar',18],
+  osm:['Jalan','https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png','© OpenStreetMap',19]};
+function peta(P){
+  const fp=filtered(P).filter(p=>status(p)!=='batal');
+  const pts={};const un=[];
+  fp.forEach(p=>{const L=lokOf((p.r.i||{}).lok||p.a.lokasi);if(!L.length){un.push(p);return}L.forEach(l=>{(pts[l.nm]=pts[l.nm]||{l,ps:[]}).ps.push(p)})});
+  const arr=Object.values(pts).sort((a,b)=>b.ps.length-a.ps.length);
+  let h=head('SMIAS Portal › Peta','Peta kegiatan '+YEAR+' di lanskap TNBTS',fp.length+' pelaksanaan di '+arr.length+' titik'+(un.length?' · '+un.length+' belum terpetakan':'')+'. Ketuk titik untuk melihat pelaksanaannya.',
+    '<div class="seg sm2 noprint" role="group" aria-label="Peta dasar">'+Object.keys(BASES).map(k=>'<button data-pb="'+k+'" class="'+(PB===k?'on':'')+'">'+BASES[k][0]+'</button>').join('')+'</div>');
+  h+=filters();
+  h+='<div class="legend">'+['selesai','berjalan','pelaporan','persiapan','belum','tunda'].map(s=>'<span style="--c:'+COL[s]+'">'+STAT[s]+'</span>').join('')+'<span style="--c:#c2410c;border-radius:0">Batas TN (OSM)</span><span class="sm mute">Lingkaran putus-putus = lokasi tingkat kabupaten</span></div>';
+  h+='<div class="mapwrap"><div id="map" role="region" aria-label="Peta TNBTS"></div><div class="mapside card">'+
+    (PK&&pts[PK]?lokList(pts[PK]):'<h3 style="margin:0 0 8px">Titik kegiatan</h3>'+(arr.length?arr.map(x=>'<button class="lkrow" data-pk="'+esc(x.l.nm)+'"><i style="background:'+COL[domSt(x.ps)]+'"></i><span><b>'+esc(x.l.nm)+'</b><span class="sm mute">'+x.ps.length+' pelaksanaan · '+rpS(x.ps.reduce((s,p)=>s+p.pg,0))+'</span></span></button>').join(''):'<p class="mute">Tidak ada pelaksanaan pada filter ini.</p>'))+'</div></div>';
+  if(un.length)h+='<details class="card" data-tg="unmap"'+(isOpen('unmap',0)?' open':'')+'><summary><b>Belum terpetakan ('+un.length+')</b> <span class="sm mute">— lokasinya umum/kosong. Isi "Lokasi pelaksanaan" di panel, atau tambah titik/alias di sheet Lokasi.</span></summary><div class="runs" style="border:0;background:none;padding:8px 0 0">'+un.map(p=>'<button class="run" data-open="'+esc(p.id)+'"><b>'+esc(p.kode)+' · '+BLN[p.m]+'</b>'+badge(status(p))+'<span class="sm">'+esc(p.a.nama.slice(0,60))+'</span><span class="sm mute">'+esc((p.r.i||{}).lok||p.a.lokasi||'lokasi kosong')+'</span></button>').join('')+'</div></details>';
+  h+='<p class="sm mute">Koordinat titik bersifat perkiraan dan bisa dikoreksi di sheet <b>Lokasi</b> (nama, alias, lat, lng). Batas kawasan diambil dari OpenStreetMap saat online, lalu disimpan untuk offline. Peta dasar perlu internet; ubin yang pernah dibuka tersimpan sementara.</p>';
+  setTimeout(()=>drawMap(arr),0);
+  return h;
+}
+const CC={};function cssCol(v){if(CC[v])return CC[v];const e=document.createElement('i');e.style.color=v;document.body.appendChild(e);const c=getComputedStyle(e).color;e.remove();return CC[v]=c||'#1f5c3a'}
+function domSt(ps){const o=['berjalan','pelaporan','persiapan','belum','tunda','selesai'];const ss=ps.map(status);return o.find(s=>ss.includes(s))||'belum'}
+function lokList(x){return '<div class="ch" style="margin-bottom:6px"><h3 style="margin:0">'+esc(x.l.nm)+'</h3><button class="x" data-pk="" aria-label="Kembali ke daftar titik">×</button></div><div class="sm mute" style="margin-bottom:8px">'+x.ps.length+' pelaksanaan · pagu '+rpS(x.ps.reduce((s,p)=>s+p.pg,0))+'</div>'+
+  x.ps.sort((a,b)=>a.m-b.m).map(p=>'<button class="lkrow" data-open="'+esc(p.id)+'"><i style="background:'+COL[status(p)]+'"></i><span><b>'+esc(p.kode)+' · '+BLN[p.m]+'</b><span class="sm">'+esc(p.a.nama.slice(0,70))+'</span><span class="sm mute">'+STAT[status(p)]+' · '+rpS(p.pg)+'</span></span></button>').join('')}
+function setBase(){if(!MAP||!window.L)return;if(BASE)MAP.removeLayer(BASE);const b=BASES[PB]||BASES.topo;BASE=L.tileLayer(b[1],{attribution:b[2],maxZoom:b[3],subdomains:'abc',crossOrigin:true}).addTo(MAP);BASE.bringToBack();document.querySelectorAll('[data-pb]').forEach(x=>x.classList.toggle('on',x.dataset.pb===PB))}
+function drawMap(arr){
+  const el=document.getElementById('map');if(!el)return;
+  if(!window.L){el.innerHTML='<p class="mute" style="padding:16px">Pustaka peta belum termuat. Muat ulang halaman saat online.</p>';return}
+  if(MAP&&MAP.getContainer()!==el){MAP.remove();MAP=null;BASE=null;BLAY=null}
+  if(!MAP){MAP=L.map(el,{zoomControl:true,attributionControl:true}).setView([-8.02,112.95],11);setBase();batas()}
+  else{BASE&&BASE.bringToBack()}
+  if(MLAY)MAP.removeLayer(MLAY);MLAY=L.layerGroup().addTo(MAP);
+  const mx=Math.max(1,...arr.map(x=>x.ps.length));
+  arr.forEach(x=>{const r=8+Math.round(14*Math.sqrt(x.ps.length/mx));const c=cssCol(COL[domSt(x.ps)]);
+    const kab=x.l.j==='kabupaten';const m=L.circleMarker([x.l.lat,x.l.lng],{radius:r,color:kab?c:'#fff',weight:2,dashArray:kab?'4 3':null,fillColor:c,fillOpacity:kab?.3:.9}).addTo(MLAY);
+    m.bindTooltip('<b>'+esc(x.l.nm)+'</b>'+(kab?' <i>(tingkat kabupaten)</i>':'')+'<br>'+x.ps.length+' pelaksanaan',{direction:'top'});
+    m.on('click',()=>{PK=x.l.nm;rerender(false,true)});
+    if(x.ps.length>1)L.marker([x.l.lat,x.l.lng],{icon:L.divIcon({className:'mcount'+(kab?' kab':''),html:String(x.ps.length),iconSize:[20,20]}),interactive:false}).addTo(MLAY)});
+  if(!MAP._fit&&arr.length){MAP.fitBounds(L.latLngBounds(arr.map(x=>[x.l.lat,x.l.lng])),{padding:[30,30]});MAP._fit=1}
+  if(PK){const x=arr.find(y=>y.l.nm===PK);if(x)MAP.setView([x.l.lat,x.l.lng],Math.max(MAP.getZoom(),12))}
+  setTimeout(()=>MAP&&MAP.invalidateSize(),50);
+}
+const LSBT='smias-batas-tnbts-v1';
+async function batas(){
+  let gj=null;try{gj=JSON.parse(localStorage.getItem(LSBT)||'null')}catch(e){}
+  const draw=g=>{if(!MAP||!g)return;if(BLAY)MAP.removeLayer(BLAY);BLAY=L.geoJSON(g,{style:{color:'#c2410c',weight:2.5,fill:true,fillOpacity:.04,dashArray:'6 4'},interactive:false}).addTo(MAP)};
+  if(gj){draw(gj);return}
+  if(!navigator.onLine)return;
+  try{let g=null;
+    if(/^https:\/\//.test(SET.batas_geojson||'')){g=await (await fetch(SET.batas_geojson)).json()}
+    else{const q='[out:json][timeout:25];relation["boundary"="protected_area"]["name"~"Bromo Tengger Semeru",i];out geom;';
+      const j=await (await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)})).json();g=osmToGeo(j)}
+    if(g&&(g.features||g.coordinates||g.geometry)){try{localStorage.setItem(LSBT,JSON.stringify(g))}catch(e){}draw(g)}
+  }catch(e){}
+}
+function osmToGeo(j){const lines=[];(j.elements||[]).forEach(r=>(r.members||[]).forEach(m=>{if(m.type==='way'&&m.geometry&&m.role!=='inner')lines.push(m.geometry.map(p=>[+p.lon.toFixed(5),+p.lat.toFixed(5)]))}));
+  return lines.length?{type:'FeatureCollection',features:[{type:'Feature',properties:{name:'TNBTS'},geometry:{type:'MultiLineString',coordinates:lines}}]}:null}
 
 /* ---------- tema ---------- */
 const LSTH='smias-theme',LSROLE='smias-role';
@@ -854,12 +947,15 @@ async function offlineCopy(){if(installEv){installEv.prompt();installEv=null;rer
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-fl],[data-calm],[data-pal],[data-makm],[data-mki],[data-mk],[data-makv],[data-qt],[data-del],[data-isuq],[data-kq],button[data-dm],button[data-do],[data-open],[data-a],[data-rab],[data-add],[data-na],[data-go],[data-all],[data-nav],[data-th],#theme');if(!t)return;
+  const t=e.target.closest('[data-lap],[data-pk],[data-pb],[data-fl],[data-calm],[data-pal],[data-makm],[data-mki],[data-mk],[data-makv],[data-qt],[data-del],[data-isuq],[data-kq],button[data-dm],button[data-do],[data-open],[data-a],[data-rab],[data-add],[data-na],[data-go],[data-all],[data-nav],[data-th],#theme');if(!t)return;
   if(t.dataset.do&&t.tagName==='BUTTON'){const [id,k]=t.dataset.do.split('|');const it=ALLDOCS.find(d=>d.k===k);setDoc(id,k,{v:1,tg:ymd(new Date())});buzz();if(openId){panel();VD=1}else rerender();toast('✓ '+(it?it.nm:k));return}
   if(t.dataset.fl!==undefined){if(t.dataset.fl)drill(t.dataset.fl);return}
   if(t.dataset.calm!==undefined){CALM=+t.dataset.calm;rerender(false,true);if(t.dataset.scroll){const el=document.getElementById(t.dataset.scroll);if(el)el.scrollIntoView({behavior:'smooth'})}return}
   if(t.dataset.pal!==undefined){palRun(+t.dataset.pal);return}
   if(t.dataset.makm){MAKM=t.dataset.makm;rerender(false,true);return}
+  if(t.dataset.lap){makeLap();return}
+  if(t.dataset.pk!==undefined){PK=t.dataset.pk;rerender(false,true);return}
+  if(t.dataset.pb){PB=t.dataset.pb;try{localStorage.setItem('smias-peta-base',PB)}catch(e){}if(MAP)setBase();return}
   if(t.dataset.makv){MAKV=t.dataset.makv;rerender(false,true);return}
   if(t.dataset.mk){const k='mk'+t.dataset.mk;TG[k]=!isOpen(k,!!MAKK);rerender(false,true);return}
   if(t.dataset.mki){const k='mi'+t.dataset.mki;TG[k]=!isOpen(k,0);rerender(false,true);return}
@@ -895,6 +991,7 @@ document.addEventListener('change',e=>{
   if(t.dataset.f){let v=t.value;if(['um','real','l','p','pagu'].includes(t.dataset.f))v=v.replace(/[^\d]/g,'');if(t.dataset.f==='m')v=+v;setInfo(openId,{[t.dataset.f]:v});rerender(false,['cap','cat','l','p'].includes(t.dataset.f));return}
   if(t.id==='me'){ME=t.value.trim().slice(0,60);try{localStorage.setItem(LSME,ME)}catch(x){}paintMode();toast('Nama disimpan.');return}
   if(t.id==='kakf'){uploadKak(t);return}
+  if(t.dataset.up){uploadDoc(t);return}
   if(t.id==='bkf'||t.id==='bkd'){bulkPick(t.files);t.value='';return}
   if(t.dataset.bk!==undefined){const b=BULK[+t.dataset.bk];if(b){b.kode=t.value;b.how='';b.st=''}bulkList();return}
   if(t.id==='imp'&&t.files[0]){importFile(t.files[0]);t.value='';return}

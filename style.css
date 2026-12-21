@@ -376,3 +376,21 @@ details.rpk>summary::after{content:'▸';color:var(--mute)}details.rpk[open]>sum
   table.cardy td[data-l]::before{font-size:11px}
 }
 @media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.kpis .kpi{padding:12px}.kpis .kpi .v{font-size:22px}.kpis .kpi .l{font-size:12px}}
+
+/* ---------- v2.9: unggah, laporan, peta ---------- */
+.it .h .up{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:8px;border:1px solid var(--line);color:var(--mute);cursor:pointer;margin-left:auto}
+.it .h .up:hover{color:var(--g);border-color:var(--g)}
+.it .h .up+.na{margin-left:6px}
+.lapbox{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px;padding:12px;border:1px dashed var(--line);border-radius:10px}
+.lapbox>div{flex:1 1 220px}
+.mapwrap{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;margin-bottom:14px}
+#map{height:min(70vh,640px);border-radius:14px;border:1px solid var(--line);overflow:hidden;background:var(--bg);z-index:0}
+.mapside{max-height:min(70vh,640px);overflow:auto;padding:12px}
+.lkrow{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;border:0;background:none;padding:8px;border-radius:8px;cursor:pointer;color:var(--ink);font:inherit}
+.lkrow:hover{background:var(--gs)}.lkrow>i{flex:none;width:12px;height:12px;border-radius:50%;margin-top:4px}
+.lkrow>span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mcount{background:none;border:0;color:#fff;font:700 11px/20px system-ui;text-align:center;pointer-events:none}
+.leaflet-container{font:inherit}
+@media(max-width:900px){.mapwrap{grid-template-columns:1fr}#map{height:58vh}.mapside{max-height:none}}
+@media print{#map{height:520px}}
+.mcount.kab{color:var(--ink)}
