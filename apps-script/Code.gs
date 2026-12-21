@@ -1,5 +1,5 @@
 /**
- * SMIAS PLU TNBTS — Dashboard Monitoring (backend Google Apps Script) · v2.5
+ * SMIAS PLU TNBTS — Dashboard Monitoring (backend Google Apps Script) · v2.5.1
  *
  * Script ini hanya menjadi PENGHUBUNG antara dashboard (GitHub Pages) dan Google Sheet.
  * Tampilan dashboard ada di repositori GitHub; data & pengaturan ada di Sheet.
@@ -677,13 +677,20 @@ function kalender_(ctx, cfg) {
   var url = String(cfg.url_dashboard || '').replace(/#.*$/, '');
   var want = {};
   var lbl = { kak: 'KAK & RAB', um: 'Uang muka', spj: 'SPJ', lap: 'Laporan' };
-  var grp = {};
+  var grp = {}, plan = {};
   ctx.runs.forEach(function (p) {
     if (p.st === 'batal') return;
     if (p.mu != null) want['run:' + p.id] = { t: '[' + p.kode + '] ' + p.nama.slice(0, 90) + (p.st === 'selesai' ? ' ✓' : ''), a: p.mu, b: (p.se != null ? p.se : p.mu) + 1,
       d: 'PIC: ' + p.pic + '\nLokasi: ' + p.lokasi + '\nStatus: ' + p.st + (url ? '\n' + url + '#p=' + encodeURIComponent(p.id) : '') };
+    if (p.mu == null && p.st !== 'selesai') (plan[p.m] = plan[p.m] || []).push(p);
     if (p.st === 'selesai' || p.st === 'tunda') return;
     p.dl.forEach(function (d) { if (d.done || (d.post && d.est)) return; var key = 'due:' + ymd_(d.due) + ':' + d.k; (grp[key] = grp[key] || { due: d.due, k: d.k, est: d.est, ps: [] }).ps.push(p); });
+  });
+  /* Rencana bulanan: pelaksanaan yang tanggalnya belum diisi digabung jadi satu acara sebulan penuh. */
+  Object.keys(plan).forEach(function (m) {
+    var ps = plan[m]; m = +m;
+    want['plan:' + ctx.year + '-' + m] = { t: '📅 Rencana ' + BLN_[m] + ' ' + ctx.year + ' · ' + ps.length + ' kegiatan (tanggal belum diisi)', a: dn_(ctx.year, m, 1), b: dn_(ctx.year, m + 1, 1),
+      d: 'Tanggal pasti belum diisi di dashboard. Setelah diisi, kegiatan muncul sebagai acara tersendiri.\n\n' + ps.map(function (p) { return '• ' + p.kode + ' ' + p.nama.slice(0, 80) + ' — ' + p.pic + (p.st === 'tunda' ? ' (ditunda)' : ''); }).join('\n') + (url ? '\n\n' + url + '#kegiatan' : '') };
   });
   Object.keys(grp).forEach(function (key) {
     var g = grp[key], codes = g.ps.map(function (p) { return p.kode; });
