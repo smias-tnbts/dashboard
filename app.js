@@ -277,9 +277,9 @@ let MAKV='bulan',MAKK='';
 function makData(P){
   const A={};
   ACTS.forEach(a=>{const lines=a.rab.filter(r=>r.akun&&r.tot);const rt=lines.reduce((s,r)=>s+r.tot,0);if(!rt)return;
-    const per={};lines.forEach(r=>{const c=r.akun.slice(0,6);(per[c]=per[c]||{nm:r.akun,v:0}).v+=r.tot});
+    const per={};lines.forEach(r=>{const c=r.akun.slice(0,6);const o=per[c]=per[c]||{nm:r.akun,v:0,it:[]};o.v+=r.tot;o.it.push(r)});
     P.filter(p=>p.kode===a.kode).forEach(p=>{const f=p.pg/rt;for(const c in per){const o=per[c];
-      const g=A[c]=A[c]||{c,nm:o.nm,m:Array(12).fill(0),keg:{}};const k=g.keg[a.kode]=g.keg[a.kode]||{a,m:Array(12).fill(0)};const v=o.v*f;g.m[p.m]+=v;k.m[p.m]+=v}})});
+      const g=A[c]=A[c]||{c,nm:o.nm,m:Array(12).fill(0),keg:{}};const k=g.keg[a.kode]=g.keg[a.kode]||{a,m:Array(12).fill(0),it:o.it.map(r=>({r,m:Array(12).fill(0)}))};const v=o.v*f;g.m[p.m]+=v;k.m[p.m]+=v;k.it.forEach(x=>x.m[p.m]+=x.r.tot*f)}})});
   return A;
 }
 function makSection(P){
@@ -289,14 +289,18 @@ function makSection(P){
   let L=Object.values(A).sort((x,y)=>x.c.localeCompare(y.c));
   if(MAKK)L=L.filter(g=>g.keg[MAKK]).map(g=>Object.assign({},g,{m:g.keg[MAKK].m,keg:{[MAKK]:g.keg[MAKK]}}));
   const G=Array(12).fill(0);L.forEach(g=>g.m.forEach((v,i)=>G[i]+=v));
+  const itemRows=(k,ind)=>k.it.map(x=>'<tr class="mi"><td style="padding-left:'+ind+'px"><span>'+esc(x.r.ur)+'</span>'+(x.r.rinc?'<br><span class="sm mute">'+esc(x.r.rinc)+'</span>':'')+'</td>'+cols.map(c=>cell(sx(x.m,c.ix))).join('')+cell(tot(x.m))+'</tr>').join('');
   const cell=(v,b)=>'<td class="r"'+(Math.round(v)?' title="'+rp(v)+'"':'')+'>'+(b?'<b>'+jt(v)+'</b>':jt(v))+'</td>';
-  let h='<div class="card"><div class="ch"><div><h2>Anggaran per MAK '+(MAKV==='bulan'?'per bulan':'per kuartal')+'</h2><div class="sm mute">Dalam juta rupiah. Ketuk kode MAK untuk melihat rincian per kegiatan; arahkan/ketuk angka untuk nilai lengkap.</div></div></div>'+
+  let h='<div class="card"><div class="ch"><div><h2>Anggaran per MAK '+(MAKV==='bulan'?'per bulan':'per kuartal')+'</h2><div class="sm mute">Dalam juta rupiah. Ketuk kode MAK untuk melihat kegiatannya, lalu ketuk kegiatan untuk melihat isi belanjanya; arahkan/ketuk angka untuk nilai lengkap.</div></div></div>'+
    '<div class="flt noprint" style="align-items:center"><div class="seg sm2" role="group" aria-label="Periode">'+[['bulan','Bulan'],['kuartal','Kuartal']].map(x=>'<button data-makv="'+x[0]+'" class="'+(MAKV===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div>'+
    '<select id="makk" aria-label="Kegiatan"><option value="">Semua kegiatan</option>'+ACTS.map(a=>'<option value="'+esc(a.kode)+'"'+(MAKK===a.kode?' selected':'')+'>'+esc(a.kode)+' · '+esc(a.nama.slice(0,60))+'</option>').join('')+'</select></div>';
   h+='<div class="scroll"><table class="mak'+(MAKV==='kuartal'?' q':'')+'"><thead><tr><th>MAK</th>'+cols.map(c=>'<th class="r">'+c.l+'</th>').join('')+'<th class="r">Total</th></tr></thead><tbody>';
-  L.forEach(g=>{const op=MAKK||isOpen('mk'+g.c,0);
-    h+='<tr class="mg"><td><button class="mkb" data-mk="'+esc(g.c)+'" aria-expanded="'+op+'">'+(MAKK?'':(op?'▾ ':'▸ '))+'<b>'+esc(g.c)+'</b> <span class="sm">'+esc(g.nm.slice(7))+'</span></button></td>'+cols.map(c=>cell(sx(g.m,c.ix),1)).join('')+cell(tot(g.m),1)+'</tr>';
-    if(op&&!MAKK)Object.values(g.keg).sort((x,y)=>x.a.kode.localeCompare(y.a.kode)).forEach(k=>{h+='<tr class="mk"><td><span class="code">'+esc(k.a.kode)+'</span> <span class="sm">'+esc(k.a.nama.slice(0,48))+'</span></td>'+cols.map(c=>cell(sx(k.m,c.ix))).join('')+cell(tot(k.m))+'</tr>'})});
+  L.forEach(g=>{const op=isOpen('mk'+g.c,!!MAKK);
+    h+='<tr class="mg"><td><button class="mkb" data-mk="'+esc(g.c)+'" aria-expanded="'+op+'">'+(op?'▾ ':'▸ ')+'<b>'+esc(g.c)+'</b> <span class="sm">'+esc(g.nm.slice(7))+'</span></button></td>'+cols.map(c=>cell(sx(g.m,c.ix),1)).join('')+cell(tot(g.m),1)+'</tr>';
+    if(op&&MAKK){h+=itemRows(g.keg[MAKK],18);return}
+    if(op)Object.values(g.keg).sort((x,y)=>x.a.kode.localeCompare(y.a.kode)).forEach(k=>{const ki='mi'+g.c+'|'+k.a.kode,ko=isOpen(ki,0);
+      h+='<tr class="mk"><td><button class="mkb" data-mki="'+esc(g.c+'|'+k.a.kode)+'" aria-expanded="'+ko+'">'+(ko?'▾ ':'▸ ')+'<span class="code">'+esc(k.a.kode)+'</span> <span class="sm">'+esc(k.a.nama.slice(0,48))+'</span></button></td>'+cols.map(c=>cell(sx(k.m,c.ix))).join('')+cell(tot(k.m))+'</tr>';
+      if(ko)h+=itemRows(k,32)})});
   h+='<tr class="mg"><td><b>Total</b></td>'+cols.map(c=>cell(sx(G,c.ix),1)).join('')+cell(tot(G),1)+'</tr></tbody></table></div>'+
    '<p class="sm mute" style="margin-top:8px">Nilai per bulan dihitung dari RAB tiap kegiatan dibagi menurut pagu pelaksanaan di bulan tersebut (termasuk jadwal yang digeser dan pelaksanaan tambahan). Rincian lengkap ada di Ekspor Excel → sheet "MAK per bulan".</p></div>';
   return h;
@@ -735,6 +739,8 @@ function exportXlsx(){
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rab),'RAB '+YEAR);
   const MA=makData(P),mk=[];Object.values(MA).sort((x,y)=>x.c.localeCompare(y.c)).forEach(g=>Object.values(g.keg).forEach(k=>{const o={'MAK':g.c,'Nama akun':g.nm.slice(7),'Kode':k.a.kode,'Kegiatan':k.a.nama};BLN.forEach((b,i)=>o[b]=Math.round(k.m[i]));QN.forEach((q,i)=>o[q]=Math.round(k.m[i*3]+k.m[i*3+1]+k.m[i*3+2]));o['Total']=Math.round(k.m.reduce((s,v)=>s+v,0));mk.push(o)}));
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(mk),'MAK per bulan');
+  const mi=[];Object.values(MA).sort((x,y)=>x.c.localeCompare(y.c)).forEach(g=>Object.values(g.keg).forEach(k=>k.it.forEach(x=>{const o={'MAK':g.c,'Kode':k.a.kode,'Kegiatan':k.a.nama,'Uraian':x.r.ur,'Rincian':x.r.rinc||'','Harga satuan':x.r.sat||''};BLN.forEach((b,i)=>o[b]=Math.round(x.m[i]));QN.forEach((q,i)=>o[q]=Math.round(x.m[i*3]+x.m[i*3+1]+x.m[i*3+2]));o['Total']=Math.round(x.r.tot);mi.push(o)})));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(mi),'Rincian MAK per bulan');
   const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});saveFile('SMIAS_TNBTS_Monitoring_AWP2027_'+ymd(new Date())+'.xlsx',new Blob([buf]));
 }
 function exportJson(){saveFile('SMIAS_TNBTS_paket_sinkron_'+(ME||'tim').replace(/[^A-Za-z0-9]+/g,'_')+'_'+ymd(new Date())+'.json',JSON.stringify({app:'smias-tnbts-awp2027',v:1,at:now(),by:ME,tr:TR}))}
@@ -750,10 +756,11 @@ async function offlineCopy(){if(installEv){installEv.prompt();installEv=null;rer
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-mk],[data-makv],[data-qt],[data-del],[data-isuq],[data-kq],button[data-dm],button[data-do],[data-open],[data-a],[data-rab],[data-add],[data-na],[data-go],[data-all],[data-nav],[data-th],#theme');if(!t)return;
+  const t=e.target.closest('[data-mki],[data-mk],[data-makv],[data-qt],[data-del],[data-isuq],[data-kq],button[data-dm],button[data-do],[data-open],[data-a],[data-rab],[data-add],[data-na],[data-go],[data-all],[data-nav],[data-th],#theme');if(!t)return;
   if(t.dataset.do&&t.tagName==='BUTTON'){const [id,k]=t.dataset.do.split('|');const it=ALLDOCS.find(d=>d.k===k);setDoc(id,k,{v:1,tg:ymd(new Date())});rerender();toast('✓ '+(it?it.nm:k));return}
   if(t.dataset.makv){MAKV=t.dataset.makv;rerender(false,true);return}
-  if(t.dataset.mk){if(!MAKK){const k='mk'+t.dataset.mk;TG[k]=!isOpen(k,0);rerender(false,true)}return}
+  if(t.dataset.mk){const k='mk'+t.dataset.mk;TG[k]=!isOpen(k,!!MAKK);rerender(false,true);return}
+  if(t.dataset.mki){const k='mi'+t.dataset.mki;TG[k]=!isOpen(k,0);rerender(false,true);return}
   if(t.dataset.qt!==undefined){F.qt=F.qt===t.dataset.qt?'':t.dataset.qt;if(F.qt!==''&&F.m!==''&&qOf(F.m)!==+F.qt)F.m='';rerender();return}
   if(t.id==='theme'){setTheme({auto:'light',light:'dark',dark:'auto'}[THEME]);return}
   if(t.dataset.th){setTheme(t.dataset.th);return}

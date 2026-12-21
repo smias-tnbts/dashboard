@@ -290,3 +290,4 @@ table.mak tr.mk td:first-child{background:var(--bg);padding-left:18px}
 .mkb{border:0;background:none;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
 table.mak.q{min-width:0}
 @media(max-width:600px){table.mak td:first-child,table.mak th:first-child{width:120px;min-width:120px;max-width:none}table.mak{font-size:11px}table.mak .sm{font-size:10px}}
+table.mak tr.mi td{background:var(--card);font-size:11.5px}table.mak tr.mi td:first-child{background:var(--card);white-space:normal}
