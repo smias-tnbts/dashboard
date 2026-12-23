@@ -1,6 +1,6 @@
 // Service worker: dashboard tetap terbuka tanpa sinyal.
 // Naikkan VERSION setiap kali file aplikasi diubah agar cache diperbarui.
-const VERSION = 'smias-v2.9.0';
+const VERSION = 'smias-v2.9.1';
 const TILES = 'smias-tiles-v1';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'vendor/xlsx.mini.min.js', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon.svg'];
 

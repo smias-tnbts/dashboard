@@ -394,3 +394,4 @@ details.rpk>summary::after{content:'▸';color:var(--mute)}details.rpk[open]>sum
 @media(max-width:900px){.mapwrap{grid-template-columns:1fr}#map{height:58vh}.mapside{max-height:none}}
 @media print{#map{height:520px}}
 .mcount.kab{color:var(--ink)}
+.refbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:-4px 0 16px}.refbar .sm{margin-right:2px}

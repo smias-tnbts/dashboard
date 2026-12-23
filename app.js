@@ -340,9 +340,12 @@ function makSection(P){
    '<p class="sm mute" style="margin-top:8px">Nilai per bulan dihitung dari RAB tiap kegiatan dibagi menurut pagu pelaksanaan di bulan tersebut (termasuk jadwal yang digeser dan pelaksanaan tambahan). Rincian lengkap ada di Ekspor Excel → sheet "MAK per bulan".</p></div>';
   return h;
 }
+/* Dokumen acuan: kunci Pengaturan 'tautan:<nama>' = URL https */
+const refLinks=()=>Object.keys(SET).filter(k=>k.indexOf('tautan:')===0&&safeUrl(SET[k])).map(k=>({nm:k.slice(7).trim(),u:SET[k]}));
+function refBar(){const L=refLinks();if(!L.length)return '';return '<div class="refbar noprint"><span class="sm mute">Dokumen acuan</span>'+L.map(x=>'<a class="btn sm" href="'+esc(x.u)+'" target="_blank" rel="noopener">'+esc(x.nm)+' ↗</a>').join('')+'</div>'}
 function keuangan(P){
   const tot=P.reduce((s,p)=>s+p.pg,0),real=P.reduce((s,p)=>s+(+(p.r.i||{}).real||0),0),um=P.reduce((s,p)=>s+(+(p.r.i||{}).um||0),0);
-  let h=head('SMIAS Portal › Keuangan','Pagu '+rpS(tot)+', realisasi '+rpS(real),'RAB AWP '+YEAR+' dibanding realisasi yang diinput per pelaksanaan');
+  let h=head('SMIAS Portal › Keuangan','Pagu '+rpS(tot)+', realisasi '+rpS(real),'RAB AWP '+YEAR+' dibanding realisasi yang diinput per pelaksanaan')+refBar();
   h+='<div class="kpis"><div class="card kpi"><div class="l">Pagu AWP '+YEAR+'</div><div class="v">'+rpS(tot)+'</div><div class="sm mute">'+ACTS.length+' kegiatan</div></div>'+
    '<div class="card kpi"><div class="l">Realisasi</div><div class="v" style="color:var(--b)">'+rpS(real)+'</div><div class="bar"><i style="width:'+Math.min(100,pct(real,tot))+'%"></i></div></div>'+
    '<div class="card kpi"><div class="l">Uang muka diterima</div><div class="v">'+rpS(um)+'</div><div class="sm mute">Sisa belum di-SPJ-kan: '+rpS(Math.max(0,um-real))+'</div></div>'+
@@ -384,7 +387,7 @@ function dokumen(P){
   const fp=filtered(P).sort((a,b)=>a.m-b.m||a.kode.localeCompare(b.kode));
   const cols=[['kak','KAK'],['rab','RAB'],['npc','NPC'],['um','UM'],['surat','Surat'],['hadir','Hadir'],['foto','Foto'],['spj','SPJ'],['vfo','Verif FO'],['lap','Lapor'],['clr','Clear']];
   const dlate=p=>{const o={};deadlines(p).forEach(d=>{if(!d.done&&!(d.post&&d.est)&&TODAY>d.due)o[d.k]=1});return o};
-  let h=head('SMIAS Portal › Dokumen','Matriks kelengkapan dokumen','✓ lengkap · — tidak perlu · ! tenggat SOP lewat · kosong = belum. Ketuk baris untuk melengkapi.');
+  let h=head('SMIAS Portal › Dokumen','Matriks kelengkapan dokumen','✓ lengkap · — tidak perlu · ! tenggat SOP lewat · kosong = belum. Ketuk baris untuk melengkapi.')+refBar();
   h+=filters();
   h+='<div class="card scroll" style="padding:6px"><table class="mx"><thead><tr><th>Pelaksanaan</th><th>Status</th>'+cols.map(c=>'<th>'+c[1]+'</th>').join('')+'</tr></thead><tbody>'+
    fp.map(p=>{const lt=dlate(p);const s=status(p);return '<tr data-open="'+esc(p.id)+'" style="cursor:pointer"><td class="mxn" style="min-width:220px"><span class="code">'+esc(p.kode)+'</span> <b class="sm">'+BLN[p.m]+'</b><br><span class="sm">'+esc(p.a.nama.length>60?p.a.nama.slice(0,58)+'…':p.a.nama)+'</span></td><td>'+badge(s)+'</td>'+
@@ -710,6 +713,7 @@ function palette(){
 function palItems(){
   const it=[];
   PAGES.forEach(([v,n])=>it.push({g:'Halaman',t:n,s:'',run:()=>{closeLayer(true);location.hash=v}}));
+  refLinks().forEach(x=>it.push({g:'Dokumen acuan',t:x.nm,s:'Buka di tab baru',run:()=>{closeLayer(true);window.open(x.u,'_blank','noopener')}}));
   ACTS.forEach(a=>it.push({g:'Kegiatan',t:a.nama,s:a.kode+' · '+(a.pic||'')+' · '+rpS(a.pagu),run:()=>drill('q='+a.kode+';go=kegiatan')}));
   runs().forEach(p=>it.push({g:'Pelaksanaan',t:p.a.nama,s:p.kode+' · '+BLN[p.m]+' '+YEAR+' · '+STAT[status(p)],k:BLN[p.m]+' '+['januari','februari','maret','april','mei','juni','juli','agustus','september','oktober','november','desember'][p.m],run:()=>{openId=p.id;panel()}}));
   if(ISU)isuAll().forEach(x=>it.push({g:'Isu',t:'#'+x.no+' '+x.isu,s:(x.kode||'umum')+' · '+x.status+' · '+(x.prio||''),run:()=>{ISUF={st:'',pr:'',jn:'',q:String(x.isu).slice(0,40)};closeLayer(true);if(view==='isu')rerender();else location.hash='isu'}}));
