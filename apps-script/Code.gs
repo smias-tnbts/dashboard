@@ -1,5 +1,5 @@
 /**
- * SMIAS PLU TNBTS — Dashboard Monitoring (backend Google Apps Script) · v2.5.1
+ * SMIAS PLU TNBTS — Dashboard Monitoring (backend Google Apps Script) · v2.5.2
  *
  * Script ini hanya menjadi PENGHUBUNG antara dashboard (GitHub Pages) dan Google Sheet.
  * Tampilan dashboard ada di repositori GitHub; data & pengaturan ada di Sheet.
@@ -16,6 +16,8 @@
  * KAK: tautan di Kegiatan kolom kak_url. Revisi bisa diunggah dari dashboard (aksi uploadKak)
  * atau ditaruh langsung di folder KAK (Pengaturan > folder_kak) dengan nama diawali kode kegiatan,
  * mis. "2.1.1.2.1 SMIAS_KAK_Koordinasi_Januari_2027.docx". Versi lama dipindah ke subfolder "Arsip KAK".
+ * v2.5.2: sinkron folder KAK juga memindah versi lama (berkas berawalan kode yang sama, lebih lama dari
+ *         KAK yang ditautkan) ke subfolder Arsip KAK, agar folder utama hanya berisi KAK terbaru.
  * v2.5: unggah dokumen checklist (aksi uploadDoc → folder Pengaturan > folder_dok),
  *       draf laporan kegiatan (aksi laporan → Google Doc), sheet Lokasi untuk peta,
  *       fungsi harian() = email pengingat tenggat + sinkron Google Calendar.
@@ -343,24 +345,34 @@ function syncKak_(force) {
   if (n < 1) return;
   var urls = kc.sh.getRange(2, kc.col.kak_url, n, 1).getValues();
   var upds = kc.sh.getRange(2, kc.col.kak_diperbarui, n, 1).getDisplayValues();
-  var latest = {};
+  var latest = {}, semua = {};
   if (folder) {
     var files = folder.getFiles();
     while (files.hasNext()) {
       var f = files.next(), m = KODE_RE.exec(f.getName());
       if (!m || !rows[m[1]] || !KAK_MIME.test(f.getMimeType())) continue;
+      (semua[m[1]] = semua[m[1]] || []).push(f);
       if (!latest[m[1]] || f.getLastUpdated() > latest[m[1]].getLastUpdated()) latest[m[1]] = f;
     }
   }
   Object.keys(rows).forEach(function (kode) {
     var row = rows[kode], i = row - 2, curId = fileId_(urls[i][0]), cand = latest[kode], cur = null;
     if (curId) { try { cur = DriveApp.getFileById(curId); } catch (e) { cur = null; } }
+    var aktif = cur;
     if (cand && (!cur || (cand.getId() !== curId && cand.getLastUpdated() > cur.getLastUpdated()))) {
       if (cur && folder) { try { cur.moveTo(arsip_(folder)); } catch (e) {} }
       setKak_(kc, row, cand, 'folder Drive');
+      aktif = cand;
     } else if (cur) {
       var u = Utilities.formatDate(cur.getLastUpdated(), TZ, 'yyyy-MM-dd HH:mm');
       if (u !== String(upds[i][0]).trim()) kc.sh.getRange(row, kc.col.kak_diperbarui).setValue(u);
+    }
+    // versi lama berawalan kode yang sama (bukan KAK aktif, tidak lebih baru) → Arsip KAK
+    if (aktif && folder && semua[kode]) {
+      semua[kode].forEach(function (g) {
+        if (g.getId() === aktif.getId() || g.getLastUpdated() > aktif.getLastUpdated()) return;
+        try { g.moveTo(arsip_(folder)); } catch (e) { Logger.log('Arsip ' + g.getName() + ': ' + e); }
+      });
     }
   });
 }
