@@ -395,3 +395,13 @@ details.rpk>summary::after{content:'▸';color:var(--mute)}details.rpk[open]>sum
 @media print{#map{height:520px}}
 .mcount.kab{color:var(--ink)}
 .refbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:-4px 0 16px}.refbar .sm{margin-right:2px}
+
+/* dokumen pendukung kegiatan */
+.dokl{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.dokr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 0;border-top:1px solid var(--line,#e5e7eb)}
+.dokr:first-child{border-top:0}
+.dokb{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+@media (max-width:600px){.dokb{margin-left:0;width:100%}}
+.dokm{position:relative}.dokm>summary{list-style:none;cursor:pointer}.dokm>summary::-webkit-details-marker{display:none}
+.dokpop{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:240px;max-width:min(320px,86vw);background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:6px;display:flex;flex-direction:column;text-align:left}
+.dokpop a{padding:8px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:13px}.dokpop a:hover{background:var(--bg)}
